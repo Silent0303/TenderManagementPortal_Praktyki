@@ -87,6 +87,7 @@ public class AutomationService {
         }
         p.setUseCategoryQuery(useQuery);
         p.setCategoryQuery(queryText.isBlank() ? null : queryText);
+        p.setAbortOnEndpointError(Boolean.TRUE.equals(incoming.abortOnEndpointError()));
 
         return AutomationProfileDto.fromEntity(profileRepository.save(p));
     }
@@ -143,6 +144,10 @@ public class AutomationService {
             }
             p.setUseCategoryQuery(useQuery);
             p.setCategoryQuery(queryText.isBlank() ? null : queryText);
+        }
+
+        if (incoming.abortOnEndpointError() != null) {
+            p.setAbortOnEndpointError(incoming.abortOnEndpointError());
         }
 
         return AutomationProfileDto.fromEntity(profileRepository.save(p));

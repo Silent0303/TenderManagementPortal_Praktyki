@@ -2,6 +2,7 @@ export const EMPTY_PROFILE_FORM = {
   name: '',
   enabled: true,
   notificationsEnabled: true,
+  abortOnEndpointError: false,
   scheduleType: 'SCHEDULE',
   cronTime: '8:00, 16:00',
   intervalMinutes: 60,

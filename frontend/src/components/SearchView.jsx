@@ -28,6 +28,7 @@ export default function SearchView() {
   const [categoryMatchModes, setCategoryMatchModes] = useState({});
   const [useCategoryQuery, setUseCategoryQuery] = useState(false);
   const [categoryQuery, setCategoryQuery] = useState('');
+  const [abortOnEndpointError, setAbortOnEndpointError] = useState(false);
 
   const [running, setRunning] = useState(false);
   const [runResult, setRunResult] = useState(null);
@@ -123,10 +124,13 @@ export default function SearchView() {
         categoryMatchModes,
         useCategoryQuery,
         categoryQuery: useCategoryQuery ? categoryQuery.trim() : null,
+        abortOnEndpointError,
       });
       setRunResult(res.data);
-      window.dispatchEvent(new Event('reportsUpdated'));
-      window.dispatchEvent(new Event('observedUpdated'));
+      if (!res.data?.aborted) {
+        window.dispatchEvent(new Event('reportsUpdated'));
+        window.dispatchEvent(new Event('observedUpdated'));
+      }
     } catch (err) {
       setSearchError(err?.response?.data?.message || 'Błąd uruchamiania pobierania.');
       console.error('Błąd uruchamiania pobierania:', err);
@@ -137,23 +141,40 @@ export default function SearchView() {
 
   return (
     <div className="space-y-6 text-black">
-      <div className="bg-white p-6 rounded-xl border-2 border-blue-600 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-extrabold text-black">Wyszukiwarka Przetargów</h2>
-          <p className="text-sm font-medium text-black mt-1">
-            Wybierz źródła danych oraz kategorie słów kluczowych (ustaw OR/AND osobno dla każdej kategorii), a następnie uruchom pobieranie.
-          </p>
+      <div className="bg-white p-6 rounded-xl border-2 border-blue-600 shadow-xs space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-extrabold text-black">Wyszukiwarka Przetargów</h2>
+            <p className="text-sm font-medium text-black mt-1">
+              Wybierz źródła danych oraz kategorie słów kluczowych (ustaw OR/AND osobno dla każdej kategorii), a następnie uruchom pobieranie.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleRunFetch}
+            disabled={running || !canRunSearch}
+            className="flex items-center justify-center gap-2.5 px-6 py-3.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-extrabold rounded-xl shadow-sm transition cursor-pointer text-base shrink-0"
+          >
+            {running ? <Loader2 size={20} className="animate-spin" /> : <Play size={20} />}
+            {running ? 'Trwa pobieranie...' : 'Uruchom pobieranie'}
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={handleRunFetch}
-          disabled={running || !canRunSearch}
-          className="flex items-center justify-center gap-2.5 px-6 py-3.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-extrabold rounded-xl shadow-sm transition cursor-pointer text-base shrink-0"
-        >
-          {running ? <Loader2 size={20} className="animate-spin" /> : <Play size={20} />}
-          {running ? 'Trwa pobieranie...' : 'Uruchom pobieranie'}
-        </button>
+        <div className="pt-3 border-t border-blue-100">
+          <label className="inline-flex items-center gap-2 text-xs font-extrabold text-black cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={abortOnEndpointError}
+              onChange={(e) => setAbortOnEndpointError(e.target.checked)}
+              className="w-4 h-4 accent-blue-600 cursor-pointer"
+            />
+            <AlertCircle size={14} className="text-amber-700 shrink-0" />
+            <span>
+              Nie zapisuj i nie twórz raportu, jeśli w którymkolwiek endpoincie wystąpi błąd
+            </span>
+          </label>
+        </div>
       </div>
 
       {searchError && (
@@ -173,49 +194,70 @@ export default function SearchView() {
       )}
 
       {runResult && (
-        <div className="bg-white p-5 rounded-xl border-2 border-green-700 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-green-200 pb-3">
-            <h3 className="text-lg font-extrabold text-black">Wynik pobierania i analizy</h3>
+        <div
+          className={`bg-white p-5 rounded-xl border-2 shadow-xs space-y-4 ${
+            runResult.aborted ? 'border-red-600' : 'border-green-700'
+          }`}
+        >
+          <div
+            className={`flex items-center justify-between border-b pb-3 ${
+              runResult.aborted ? 'border-red-200' : 'border-green-200'
+            }`}
+          >
+            <h3 className="text-lg font-extrabold text-black">
+              {runResult.aborted
+                ? 'Pobieranie przerwane — błąd endpointu (nie utworzono raportu)'
+                : 'Wynik pobierania i analizy'}
+            </h3>
             <button
               onClick={() => setRunResult(null)}
               className="text-xs font-bold px-2.5 py-1 border border-blue-300 rounded hover:bg-blue-50 cursor-pointer"
             >
-              Zamknij raport
+              Zamknij wynik
             </button>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div className="p-3.5 bg-blue-50 border border-blue-300 rounded-lg">
-              <div className="text-xs font-bold uppercase">Pobrano z API</div>
-              <div className="text-2xl font-extrabold mt-1">{runResult.totalFetched}</div>
+          {runResult.aborted ? (
+            <div className="p-3.5 bg-red-50 border border-red-500 rounded-lg text-xs font-bold text-black flex items-center gap-2">
+              <AlertCircle size={16} className="text-red-600 shrink-0" />
+              <span>
+                Wystąpił błąd podczas pobierania z jednego z endpointów. Ponieważ zaznaczono opcję przerywania przy błędzie, nie zapisano żadnych przetargów i nie utworzono raportu.
+              </span>
             </div>
-            <div className="p-3.5 bg-green-100 border border-green-600 rounded-lg">
-              <div className="text-xs font-bold uppercase">Zapisano (&gt;0 pkt)</div>
-              <div className="text-2xl font-extrabold mt-1">{runResult.savedCount}</div>
-            </div>
-            <div className="p-3.5 bg-emerald-50 border border-emerald-600 rounded-lg">
-              <div className="text-xs font-bold uppercase">Nowe w bazie</div>
-              <div className="text-2xl font-extrabold mt-1">
-                {runResult.newSavedCount ?? 0}
+          ) : (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+              <div className="p-3.5 bg-blue-50 border border-blue-300 rounded-lg">
+                <div className="text-xs font-bold uppercase">Pobrano z API</div>
+                <div className="text-2xl font-extrabold mt-1">{runResult.totalFetched}</div>
+              </div>
+              <div className="p-3.5 bg-green-100 border border-green-600 rounded-lg">
+                <div className="text-xs font-bold uppercase">Zapisano (&gt;0 pkt)</div>
+                <div className="text-2xl font-extrabold mt-1">{runResult.savedCount}</div>
+              </div>
+              <div className="p-3.5 bg-emerald-50 border border-emerald-600 rounded-lg">
+                <div className="text-xs font-bold uppercase">Nowe w bazie</div>
+                <div className="text-2xl font-extrabold mt-1">
+                  {runResult.newSavedCount ?? 0}
+                </div>
+              </div>
+              <div className="p-3.5 bg-amber-50 border border-amber-500 rounded-lg">
+                <div className="text-xs font-bold uppercase">Już w bazie / zakt.</div>
+                <div className="text-2xl font-extrabold mt-1">
+                  {runResult.existingUpdatedCount ?? 0}
+                </div>
+              </div>
+              <div className="p-3.5 bg-red-100 border border-red-500 rounded-lg">
+                <div className="text-xs font-bold uppercase">Wykluczone (Priorytet)</div>
+                <div className="text-2xl font-extrabold mt-1">{runResult.excludedCount}</div>
+              </div>
+              <div className="p-3.5 bg-slate-100 border border-slate-400 rounded-lg">
+                <div className="text-xs font-bold uppercase">Pominięto (0 pkt)</div>
+                <div className="text-2xl font-extrabold mt-1">
+                  {runResult.zeroScoreSkippedCount ?? 0}
+                </div>
               </div>
             </div>
-            <div className="p-3.5 bg-amber-50 border border-amber-500 rounded-lg">
-              <div className="text-xs font-bold uppercase">Już w bazie / zakt.</div>
-              <div className="text-2xl font-extrabold mt-1">
-                {runResult.existingUpdatedCount ?? 0}
-              </div>
-            </div>
-            <div className="p-3.5 bg-red-100 border border-red-500 rounded-lg">
-              <div className="text-xs font-bold uppercase">Wykluczone (Priorytet)</div>
-              <div className="text-2xl font-extrabold mt-1">{runResult.excludedCount}</div>
-            </div>
-            <div className="p-3.5 bg-slate-100 border border-slate-400 rounded-lg">
-              <div className="text-xs font-bold uppercase">Pominięto (0 pkt)</div>
-              <div className="text-2xl font-extrabold mt-1">
-                {runResult.zeroScoreSkippedCount ?? 0}
-              </div>
-            </div>
-          </div>
+          )}
 
           {runResult.logs && runResult.logs.length > 0 && (
             <div className="space-y-1.5 text-xs">

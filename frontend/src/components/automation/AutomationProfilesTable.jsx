@@ -91,6 +91,13 @@ export default function AutomationProfilesTable({
                 <tr key={p.id} className="hover:bg-blue-50/40">
                   <td className="p-3.5 align-top">
                     <div className="font-extrabold text-black text-base">{p.name}</div>
+                    {p.abortOnEndpointError && (
+                      <div className="mt-1">
+                        <span className="inline-block px-2 py-0.5 rounded bg-amber-100 border border-amber-500 text-[10px] font-extrabold text-black">
+                          Stop przy błędzie endpointu
+                        </span>
+                      </div>
+                    )}
                     {p.lastRunAt && (
                       <div className="text-[11px] text-blue-800 font-semibold mt-1">
                         Ostatnio: {new Date(p.lastRunAt).toLocaleString('pl-PL')} ({p.lastRunStatus})

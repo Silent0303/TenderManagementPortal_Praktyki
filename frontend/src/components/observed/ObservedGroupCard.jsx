@@ -223,7 +223,7 @@ export default function ObservedGroupCard({
                   <div className="flex items-start gap-3 min-w-0 flex-1">
                     <label
                       title="Zaznacz tę aktualizację do raportu"
-                      className="flex flex-col items-center gap-0.5 pt-0.5 cursor-pointer shrink-0 select-none"
+                      className="flex items-center pt-0.5 cursor-pointer shrink-0 select-none"
                     >
                       <input
                         type="checkbox"
@@ -231,9 +231,6 @@ export default function ObservedGroupCard({
                         onChange={() => onToggleSelectUpdate(upd.id)}
                         className="w-5 h-5 accent-blue-600 cursor-pointer"
                       />
-                      <span className="text-[9px] font-extrabold uppercase text-blue-800">
-                        Raport
-                      </span>
                     </label>
 
                     <div className="space-y-1 min-w-0 flex-1">
@@ -364,7 +361,7 @@ export default function ObservedGroupCard({
             <div className="flex items-start gap-3 min-w-0 flex-1">
               <label
                 title="Zaznacz ten oryginalny przetarg do raportu"
-                className="flex flex-col items-center gap-0.5 pt-0.5 cursor-pointer shrink-0 select-none"
+                className="flex items-center pt-0.5 cursor-pointer shrink-0 select-none"
               >
                 <input
                   type="checkbox"
@@ -372,7 +369,6 @@ export default function ObservedGroupCard({
                   onChange={() => onToggleSelectTender(tender.id)}
                   className="w-5 h-5 accent-blue-600 cursor-pointer"
                 />
-                <span className="text-[9px] font-extrabold uppercase text-blue-800">Raport</span>
               </label>
 
               <div className="space-y-1 min-w-0 flex-1">

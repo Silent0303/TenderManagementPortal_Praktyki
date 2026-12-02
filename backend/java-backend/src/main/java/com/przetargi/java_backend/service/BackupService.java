@@ -99,7 +99,8 @@ public class BackupService {
                         p.getRecipientEmails(),
                         p.getNotificationsEnabled(),
                         p.getCategoryQuery(),
-                        p.getUseCategoryQuery()
+                        p.getUseCategoryQuery(),
+                        p.getAbortOnEndpointError()
                 ))
                 .toList();
 
@@ -278,6 +279,7 @@ public class BackupService {
                 entity.setNotificationsEnabled(dto.notificationsEnabled() != null ? dto.notificationsEnabled() : true);
                 entity.setCategoryQuery(dto.categoryQuery() != null && !dto.categoryQuery().isBlank() ? dto.categoryQuery().trim() : null);
                 entity.setUseCategoryQuery(Boolean.TRUE.equals(dto.useCategoryQuery()));
+                entity.setAbortOnEndpointError(Boolean.TRUE.equals(dto.abortOnEndpointError()));
 
                 Long smtpId = dto.smtpAccountId();
                 if (smtpId != null && smtpAccountRepository.existsById(smtpId)) {
@@ -371,7 +373,8 @@ public class BackupService {
             String recipientEmails,
             Boolean notificationsEnabled,
             String categoryQuery,
-            Boolean useCategoryQuery
+            Boolean useCategoryQuery,
+            Boolean abortOnEndpointError
     ) {}
 
     public record ConfigBackupDto(

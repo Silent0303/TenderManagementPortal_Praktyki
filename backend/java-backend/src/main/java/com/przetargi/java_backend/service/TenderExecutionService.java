@@ -116,24 +116,31 @@ public class TenderExecutionService {
                     catModes,
                     useQuery ? profile.getCategoryQuery() : null,
                     "CRON [" + profile.getName() + "]",
-                    ownerUserId
+                    ownerUserId,
+                    Boolean.TRUE.equals(profile.getAbortOnEndpointError())
             );
 
-            String statusMsg = "Zapisano: " + summary.savedCount()
-                    + " (nowe: " + summary.newSavedCount()
-                    + ", już w bazie: " + summary.existingUpdatedCount()
-                    + " | Pobrano: " + summary.totalFetched() + ")";
-            boolean hasErrors = false;
+            String statusMsg = summary.aborted()
+                    ? "Przerwano — błąd endpointu (nie zapisano i nie utworzono raportu)"
+                    : "Zapisano: " + summary.savedCount()
+                            + " (nowe: " + summary.newSavedCount()
+                            + ", już w bazie: " + summary.existingUpdatedCount()
+                            + " | Pobrano: " + summary.totalFetched() + ")";
+            boolean hasErrors = summary.aborted();
             List<String> errorReasons = new ArrayList<>();
 
             StringBuilder details = new StringBuilder();
-            details.append("Profil: ").append(profile.getName()).append("\n")
-                    .append("Pobrano ogłoszeń: ").append(summary.totalFetched())
-                    .append(" | Zapisano (>0 pkt): ").append(summary.savedCount())
-                    .append(" (nowe: ").append(summary.newSavedCount())
-                    .append(", już w bazie / zakt.: ").append(summary.existingUpdatedCount()).append(")")
-                    .append(" | Wykluczono: ").append(summary.excludedCount())
-                    .append(" | Pominięto (0 pkt): ").append(summary.zeroScoreSkippedCount()).append("\n");
+            details.append("Profil: ").append(profile.getName()).append("\n");
+            if (summary.aborted()) {
+                details.append("Status: Przerwano pobieranie z powodu błędu endpointu — nie zapisano przetargów i nie utworzono raportu.\n");
+            } else {
+                details.append("Pobrano ogłoszeń: ").append(summary.totalFetched())
+                        .append(" | Zapisano (>0 pkt): ").append(summary.savedCount())
+                        .append(" (nowe: ").append(summary.newSavedCount())
+                        .append(", już w bazie / zakt.: ").append(summary.existingUpdatedCount()).append(")")
+                        .append(" | Wykluczono: ").append(summary.excludedCount())
+                        .append(" | Pominięto (0 pkt): ").append(summary.zeroScoreSkippedCount()).append("\n");
+            }
 
             if (summary.logs() != null && !summary.logs().isEmpty()) {
                 details.append("\n--- Źródła danych ---\n");
@@ -145,6 +152,9 @@ public class TenderExecutionService {
                         errorReasons.add(log.sourceName() + " — " + log.message());
                     }
                 }
+            }
+            if (hasErrors && errorReasons.isEmpty()) {
+                errorReasons.add("Przerwano z powodu błędu endpointu.");
             }
 
             Long smtpId = profile.getSmtpAccountId();
@@ -232,6 +242,28 @@ public class TenderExecutionService {
             String sourceType,
             Long ownerUserId
     ) {
+        return executeSearch(
+                endpointIds,
+                categoryIds,
+                matchMode,
+                categoryMatchModes,
+                categoryQuery,
+                sourceType,
+                ownerUserId,
+                false
+        );
+    }
+
+    public ExecutionSummary executeSearch(
+            List<Long> endpointIds,
+            List<Long> categoryIds,
+            String matchMode,
+            Map<Long, String> categoryMatchModes,
+            String categoryQuery,
+            String sourceType,
+            Long ownerUserId,
+            boolean abortOnEndpointError
+    ) {
         Long effectiveUserId = ownerUserId != null
                 ? ownerUserId
                 : currentUserService.resolveUserId(null).orElse(null);
@@ -271,10 +303,49 @@ public class TenderExecutionService {
 
         OffsetDateTime nowPl = dateService.nowPoland();
 
+        // Faza 1: Pobierz dane ze wszystkich wybranych endpointów przed zapisem do bazy
+        record EndpointFetchAttempt(ApiEndpoint endpoint, List<TenderSourceFetchService.RawItem> rawItems, String errorMessage) {}
+        List<EndpointFetchAttempt> fetchAttempts = new ArrayList<>();
+        boolean anyEndpointFailed = false;
+
         for (ApiEndpoint ep : selectedEndpoints) {
             sourceNames.add(ep.getName());
             try {
                 List<TenderSourceFetchService.RawItem> rawItems = sourceFetchService.fetchItems(ep);
+                fetchAttempts.add(new EndpointFetchAttempt(ep, rawItems, null));
+            } catch (Exception e) {
+                anyEndpointFailed = true;
+                String errMsg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                fetchAttempts.add(new EndpointFetchAttempt(ep, null, errMsg));
+            }
+        }
+
+        // Jeśli włączona opcja przerywania przy błędzie endpointu — nie zapisujemy nic i nie tworzymy raportu
+        if (abortOnEndpointError && anyEndpointFailed) {
+            for (EndpointFetchAttempt attempt : fetchAttempts) {
+                if (attempt.errorMessage() != null) {
+                    logs.add(new SourceLog(attempt.endpoint().getName(), false, 0, "Blad: " + attempt.errorMessage()));
+                } else {
+                    logs.add(new SourceLog(
+                            attempt.endpoint().getName(),
+                            true,
+                            0,
+                            "Pominięto zapis — przerwano z powodu błędu innego endpointu."
+                    ));
+                }
+            }
+            return new ExecutionSummary(null, 0, 0, 0, 0, 0, 0, logs, true);
+        }
+
+        // Faza 2: Analiza i zapis pobranych ogłoszeń oraz utworzenie raportu FetchRun
+        for (EndpointFetchAttempt attempt : fetchAttempts) {
+            ApiEndpoint ep = attempt.endpoint();
+            if (attempt.errorMessage() != null) {
+                logs.add(new SourceLog(ep.getName(), false, 0, "Blad: " + attempt.errorMessage()));
+                continue;
+            }
+            try {
+                List<TenderSourceFetchService.RawItem> rawItems = attempt.rawItems();
 
                 int epSaved = 0;
                 int epNewSaved = 0;
@@ -447,7 +518,8 @@ public class TenderExecutionService {
                 existingUpdatedCount,
                 excludedCount,
                 zeroScoreSkippedCount,
-                logs
+                logs,
+                false
         );
     }
 
@@ -502,8 +574,23 @@ public class TenderExecutionService {
             int existingUpdatedCount,
             int excludedCount,
             int zeroScoreSkippedCount,
-            List<SourceLog> logs
-    ) {}
+            List<SourceLog> logs,
+            boolean aborted
+    ) {
+        public ExecutionSummary(
+                Long fetchRunId,
+                int totalFetched,
+                int savedCount,
+                int newSavedCount,
+                int existingUpdatedCount,
+                int excludedCount,
+                int zeroScoreSkippedCount,
+                List<SourceLog> logs
+        ) {
+            this(fetchRunId, totalFetched, savedCount, newSavedCount, existingUpdatedCount,
+                    excludedCount, zeroScoreSkippedCount, logs, false);
+        }
+    }
     public record ObservedCheckSummary(int checkedEndpoints, int observedTendersCount, int updatesFound, List<SourceLog> logs) {}
     public record ExcelExportResult(String filename, String base64, int count) {}
     public record EmailDispatchResult(boolean sent, String message, String base64, String filename) {}

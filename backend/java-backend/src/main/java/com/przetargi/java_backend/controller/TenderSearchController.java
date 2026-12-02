@@ -57,7 +57,8 @@ public class TenderSearchController {
                 request.categoryMatchModes(),
                 activeQuery,
                 "MANUAL",
-                ownerUserId
+                ownerUserId,
+                Boolean.TRUE.equals(request.abortOnEndpointError())
         ));
     }
 
@@ -74,6 +75,7 @@ public class TenderSearchController {
             String matchMode,
             Map<Long, String> categoryMatchModes,
             String categoryQuery,
-            Boolean useCategoryQuery
+            Boolean useCategoryQuery,
+            Boolean abortOnEndpointError
     ) {}
 }

@@ -133,6 +133,7 @@ export default function AutomationView() {
       name: p.name || '',
       enabled: Boolean(p.enabled),
       notificationsEnabled: p.notificationsEnabled !== false,
+      abortOnEndpointError: Boolean(p.abortOnEndpointError),
       scheduleType: isInterval ? 'INTERVAL' : 'SCHEDULE',
       cronTime: p.cronTime || '8:00',
       intervalMinutes: p.intervalMinutes || 60,
@@ -187,6 +188,7 @@ export default function AutomationView() {
       recipientEmails: hasSmtp ? effectiveProfileForm.recipientEmails.trim() : '',
       smtpAccountId: hasSmtp ? Number(effectiveProfileForm.smtpAccountId) : null,
       notificationsEnabled: effectiveProfileForm.notificationsEnabled,
+      abortOnEndpointError: Boolean(effectiveProfileForm.abortOnEndpointError),
     };
 
     try {
@@ -226,14 +228,18 @@ export default function AutomationView() {
 
   const handleTriggerProfileNow = async (profile) => {
     setLoadingAction(true);
+    let aborted = false;
     try {
-      await triggerProfile(profile.id);
+      const res = await triggerProfile(profile.id);
+      aborted = Boolean(res?.aborted);
       await fetchAll();
     } catch (err) {
       console.error('Błąd uruchamiania profilu:', err);
     } finally {
       window.dispatchEvent(new Event('notificationsUpdated'));
-      window.dispatchEvent(new Event('reportsUpdated'));
+      if (!aborted) {
+        window.dispatchEvent(new Event('reportsUpdated'));
+      }
       setLoadingAction(false);
     }
   };

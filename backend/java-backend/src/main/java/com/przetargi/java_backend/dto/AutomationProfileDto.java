@@ -21,7 +21,8 @@ public record AutomationProfileDto(
         String lastRunStatus,
         Boolean notificationsEnabled,
         String categoryQuery,
-        Boolean useCategoryQuery
+        Boolean useCategoryQuery,
+        Boolean abortOnEndpointError
 ) {
     public static AutomationProfileDto fromEntity(AutomationProfile p) {
         return new AutomationProfileDto(
@@ -41,7 +42,8 @@ public record AutomationProfileDto(
                 p.getLastRunStatus(),
                 p.getNotificationsEnabled(),
                 p.getCategoryQuery(),
-                Boolean.TRUE.equals(p.getUseCategoryQuery())
+                Boolean.TRUE.equals(p.getUseCategoryQuery()),
+                Boolean.TRUE.equals(p.getAbortOnEndpointError())
         );
     }
 }

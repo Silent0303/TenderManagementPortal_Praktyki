@@ -65,6 +65,9 @@ public class AutomationProfile {
     @Column(name = "use_category_query", nullable = false)
     private Boolean useCategoryQuery = false;
 
+    @Column(name = "abort_on_endpoint_error", nullable = false)
+    private Boolean abortOnEndpointError = false;
+
     @Column(name = "owner_user_id")
     private Long ownerUserId;
 
@@ -121,6 +124,9 @@ public class AutomationProfile {
 
     public Boolean getUseCategoryQuery() { return useCategoryQuery; }
     public void setUseCategoryQuery(Boolean useCategoryQuery) { this.useCategoryQuery = useCategoryQuery; }
+
+    public Boolean getAbortOnEndpointError() { return abortOnEndpointError; }
+    public void setAbortOnEndpointError(Boolean abortOnEndpointError) { this.abortOnEndpointError = abortOnEndpointError; }
 
     public Long getOwnerUserId() { return ownerUserId; }
     public void setOwnerUserId(Long ownerUserId) { this.ownerUserId = ownerUserId; }

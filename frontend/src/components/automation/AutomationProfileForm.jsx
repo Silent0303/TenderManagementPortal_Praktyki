@@ -9,6 +9,7 @@ import {
   Bell,
   ListChecks,
   Code2,
+  AlertCircle,
 } from 'lucide-react';
 import CategoryQueryEditor from '../common/CategoryQueryEditor';
 import {
@@ -505,6 +506,19 @@ export default function AutomationProfileForm({
             />
             <Bell size={14} className="text-blue-600" />
             Powiadomienia z tego profilu
+          </label>
+
+          <label className="flex items-center gap-2 text-xs font-extrabold cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={Boolean(profileForm.abortOnEndpointError)}
+              onChange={(e) =>
+                setProfileForm({ ...profileForm, abortOnEndpointError: e.target.checked })
+              }
+              className="w-4 h-4 accent-blue-600 cursor-pointer"
+            />
+            <AlertCircle size={14} className="text-amber-700" />
+            Nie zapisuj i nie twórz raportu przy błędzie endpointu
           </label>
         </div>
 
