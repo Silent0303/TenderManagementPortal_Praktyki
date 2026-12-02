@@ -44,4 +44,7 @@ public class ApiEndpoint {
 
     @Column(name = "link_template", columnDefinition = "TEXT")
     private String linkTemplate;
+
+    @Column(name = "detail_url_template", length = 1000)
+    private String detailUrlTemplate;
 }

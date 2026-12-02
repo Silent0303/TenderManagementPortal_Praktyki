@@ -3,36 +3,46 @@ import ConfirmModal from './ConfirmModal';
 import UserCreateForm from './users/UserCreateForm';
 import UsersTable from './users/UsersTable';
 import RolesSection from './users/RolesSection';
-import {
-  getRoles,
-  saveRoles,
-  getEffectiveUserRole,
-  setUserCustomRole,
-  mapToBackendRole,
-  removeRoleFromResourceAccess,
-} from '../rolesStore';
+import { loadMyPermissions } from '../rolesStore';
 import { createUser, deleteUser, getUsers, updateUser } from '../services/usersApi';
+import {
+  createAdminRole,
+  deleteAdminRole,
+  getAdminRoles,
+  getResourcesCatalog,
+  updateAdminRole,
+} from '../services/rolesApi';
 import { useSort } from '../hooks/useSort';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
 const getUserSortValue = (u, key) =>
-  key === 'role' ? getEffectiveUserRole(u.username, u.role) : (u[key] ?? '');
+  key === 'role' ? (u.appRoleName || u.role || '') : (u[key] ?? '');
 
 export default function UsersView() {
   const currentUsername = (localStorage.getItem('username') || '').toLowerCase();
 
   const [users, setUsers] = useState([]);
-  const [roles, setRoles] = useState(() => getRoles());
+  const [roles, setRoles] = useState([]);
+  const [resourcesCatalog, setResourcesCatalog] = useState({
+    endpoints: [],
+    keywords: [],
+    smtp: [],
+    aiConfigs: [],
+  });
+  const [userError, setUserError] = useState('');
+  const [roleError, setRoleError] = useState('');
+  const [savingRole, setSavingRole] = useState(false);
+
   const [newUser, setNewUser] = useState({
     username: '',
     email: '',
     password: '',
-    role: 'ROLE_USER',
+    appRoleId: '',
+    aiDailyAnalysisLimit: '',
+    aiMonthlyTokenLimit: '',
   });
   const [editingUserId, setEditingUserId] = useState(null);
   const [editUserForm, setEditUserForm] = useState({});
-  const [newRoleName, setNewRoleName] = useState('');
-  const [newRolePerms, setNewRolePerms] = useState([]);
 
   const { confirmDialog, openConfirm, closeConfirm } = useConfirmDialog();
   const { toggleSort: toggleUserSort, sortedItems: sortedUsers } = useSort(
@@ -41,32 +51,57 @@ export default function UsersView() {
     getUserSortValue
   );
   const { toggleSort: toggleRoleSort, sortedItems: sortedRoles } = useSort(roles, {
-    key: 'name',
+    key: 'id',
     dir: 'asc',
   });
 
-  const fetchUsers = useCallback(async () => {
+  const resolveDefaultUserRoleId = useCallback((rolesList) => {
+    if (!Array.isArray(rolesList) || rolesList.length === 0) return '';
+    const userRole =
+      rolesList.find((r) => r.isSystem && r.name?.toLowerCase() !== 'administrator') ||
+      rolesList[0];
+    return userRole ? String(userRole.id) : '';
+  }, []);
+
+  const refreshAll = useCallback(async () => {
     try {
-      const data = await getUsers();
-      setUsers(data);
+      const [usersData, rolesData, catalogData] = await Promise.all([
+        getUsers(),
+        getAdminRoles(),
+        getResourcesCatalog().catch(() => ({ endpoints: [], keywords: [], smtp: [], aiConfigs: [] })),
+      ]);
+      setUsers(usersData);
+      setRoles(rolesData);
+      setResourcesCatalog(catalogData);
     } catch (err) {
-      console.error('Błąd pobierania użytkowników:', err);
+      console.error('Błąd pobierania danych użytkowników i ról:', err);
     }
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    getUsers()
-      .then((data) => {
-        if (!cancelled) setUsers(data);
+    Promise.all([
+      getUsers(),
+      getAdminRoles(),
+      getResourcesCatalog().catch(() => ({ endpoints: [], keywords: [], smtp: [], aiConfigs: [] })),
+    ])
+      .then(([usersData, rolesData, catalogData]) => {
+        if (cancelled) return;
+        setUsers(usersData);
+        setRoles(rolesData);
+        setResourcesCatalog(catalogData);
+        setNewUser((prev) => ({
+          ...prev,
+          appRoleId: prev.appRoleId || resolveDefaultUserRoleId(rolesData),
+        }));
       })
       .catch((err) => {
-        console.error('Błąd pobierania użytkowników:', err);
+        console.error('Błąd pobierania użytkowników i ról:', err);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [resolveDefaultUserRoleId]);
 
   const isProtectedAdminUser = (u) => {
     if (!u?.username) return false;
@@ -74,104 +109,118 @@ export default function UsersView() {
     return uname === 'admin' || uname === currentUsername;
   };
 
-  const toggleNewRolePerm = (permId) => {
-    setNewRolePerms((prev) =>
-      prev.includes(permId) ? prev.filter((p) => p !== permId) : [...prev, permId]
-    );
+  const handleSaveRole = async (editingRoleId, payload) => {
+    setSavingRole(true);
+    setRoleError('');
+    try {
+      if (editingRoleId) {
+        await updateAdminRole(editingRoleId, payload);
+      } else {
+        await createAdminRole(payload);
+      }
+      await Promise.all([refreshAll(), loadMyPermissions().catch(() => null)]);
+      return true;
+    } catch (err) {
+      setRoleError(err?.response?.data?.message || 'Nie udało się zapisać roli.');
+      return false;
+    } finally {
+      setSavingRole(false);
+    }
   };
 
-  const handleCreateRole = (e) => {
-    e.preventDefault();
-    const formattedName = newRoleName.trim().toUpperCase().replace(/\s+/g, '_');
-    if (!formattedName || roles.some((r) => r.name === formattedName)) return;
-
-    const updated = [...roles, { name: formattedName, permissions: newRolePerms, isSystem: false }];
-    setRoles(updated);
-    saveRoles(updated);
-    setNewRoleName('');
-    setNewRolePerms([]);
-  };
-
-  const handleToggleExistingRolePerm = (roleName, permId) => {
-    if (roleName === 'ROLE_ADMIN') return;
-    const updated = roles.map((r) => {
-      if (r.name !== roleName) return r;
-      const hasPerm = r.permissions.includes(permId);
-      const nextPerms = hasPerm
-        ? r.permissions.filter((p) => p !== permId)
-        : [...r.permissions, permId];
-      return { ...r, permissions: nextPerms };
-    });
-    setRoles(updated);
-    saveRoles(updated);
-  };
-
-  const confirmDeleteRole = (roleName) => {
+  const confirmDeleteRole = (role) => {
     openConfirm({
       title: 'Usuń rolę',
-      message: `Czy na pewno chcesz usunąć rolę "${roleName}"?`,
-      onConfirm: () => {
-        const updated = roles.filter((r) => r.name !== roleName);
-        setRoles(updated);
-        saveRoles(updated);
-        removeRoleFromResourceAccess(roleName);
+      message: `Czy na pewno chcesz usunąć rolę "${role.name}"? Przypisani użytkownicy zostaną przeniesieni do roli domyślnej.`,
+      onConfirm: async () => {
+        setRoleError('');
+        try {
+          await deleteAdminRole(role.id);
+          await Promise.all([refreshAll(), loadMyPermissions().catch(() => null)]);
+        } catch (err) {
+          setRoleError(err?.response?.data?.message || 'Nie udało się usunąć roli.');
+        }
       },
     });
   };
 
+  const parseOptionalNonNegativeInt = (raw) => {
+    if (raw === '' || raw === null || raw === undefined) return null;
+    const n = Number(raw);
+    return Number.isNaN(n) || n < 0 ? null : Math.floor(n);
+  };
+
   const handleCreateUser = async (e) => {
     e.preventDefault();
+    setUserError('');
     try {
-      const backendRole = mapToBackendRole(newUser.role);
+      const selectedRoleId = newUser.appRoleId
+        ? Number(newUser.appRoleId)
+        : Number(resolveDefaultUserRoleId(roles)) || null;
       await createUser({
         username: newUser.username.trim(),
         email: newUser.email.trim(),
         password: newUser.password,
-        role: backendRole,
+        appRoleId: selectedRoleId,
+        aiDailyAnalysisLimit: parseOptionalNonNegativeInt(newUser.aiDailyAnalysisLimit),
+        aiMonthlyTokenLimit: parseOptionalNonNegativeInt(newUser.aiMonthlyTokenLimit),
       });
-      setUserCustomRole(newUser.username.trim(), newUser.role);
-      setNewUser({ username: '', email: '', password: '', role: 'ROLE_USER' });
-      fetchUsers();
+      setNewUser({
+        username: '',
+        email: '',
+        password: '',
+        appRoleId: resolveDefaultUserRoleId(roles),
+        aiDailyAnalysisLimit: '',
+        aiMonthlyTokenLimit: '',
+      });
+      await refreshAll();
     } catch (err) {
-      console.error('Błąd dodawania użytkownika:', err);
+      setUserError(err?.response?.data?.message || 'Nie udało się utworzyć użytkownika.');
     }
   };
 
   const handleToggleUserActive = async (user) => {
     if (isProtectedAdminUser(user)) return;
+    setUserError('');
     try {
       await updateUser(user.id, { isActive: !user.isActive });
-      fetchUsers();
+      await refreshAll();
     } catch (err) {
-      console.error('Błąd zmiany statusu konta:', err);
+      setUserError(err?.response?.data?.message || 'Nie udało się zmienić statusu konta.');
     }
   };
 
   const startEditUser = (u) => {
+    setUserError('');
     setEditingUserId(u.id);
     setEditUserForm({
       username: u.username,
       email: u.email,
-      role: getEffectiveUserRole(u.username, u.role),
+      appRoleId: u.appRoleId != null ? String(u.appRoleId) : resolveDefaultUserRoleId(roles),
+      aiDailyAnalysisLimit: u.aiDailyAnalysisLimit ?? '',
+      aiMonthlyTokenLimit: u.aiMonthlyTokenLimit ?? '',
     });
   };
 
   const saveEditUser = async (id, user) => {
+    setUserError('');
     try {
       const protectedUser = isProtectedAdminUser(user);
-      const targetRole = protectedUser ? 'ROLE_ADMIN' : editUserForm.role;
-      const backendRole = mapToBackendRole(targetRole);
       await updateUser(id, {
         email: editUserForm.email.trim(),
-        role: backendRole,
+        appRoleId: protectedUser
+          ? user.appRoleId
+          : editUserForm.appRoleId
+          ? Number(editUserForm.appRoleId)
+          : null,
+        aiDailyAnalysisLimit: parseOptionalNonNegativeInt(editUserForm.aiDailyAnalysisLimit),
+        aiMonthlyTokenLimit: parseOptionalNonNegativeInt(editUserForm.aiMonthlyTokenLimit),
+        updateAiLimits: true,
       });
-      if (!protectedUser) {
-        setUserCustomRole(editUserForm.username, targetRole);
-      }
       setEditingUserId(null);
-      fetchUsers();
+      await refreshAll();
     } catch (err) {
-      console.error('Błąd zapisu użytkownika:', err);
+      setUserError(err?.response?.data?.message || 'Nie udało się zapisać zmian użytkownika.');
     }
   };
 
@@ -182,7 +231,7 @@ export default function UsersView() {
       message: `Czy na pewno chcesz usunąć konto użytkownika "${u.username}"?`,
       onConfirm: async () => {
         await deleteUser(u.id);
-        fetchUsers();
+        await refreshAll();
       },
     });
   };
@@ -204,6 +253,19 @@ export default function UsersView() {
 
       <div className="space-y-4">
         <h2 className="text-2xl font-bold text-black">Zarządzanie Użytkownikami</h2>
+
+        {userError && (
+          <div className="p-3 bg-red-50 border-2 border-red-600 rounded-xl text-xs font-extrabold text-black flex items-center justify-between gap-2">
+            <span>{userError}</span>
+            <button
+              type="button"
+              onClick={() => setUserError('')}
+              className="px-2 py-0.5 rounded hover:bg-red-100 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
         <UserCreateForm
           newUser={newUser}
@@ -230,13 +292,12 @@ export default function UsersView() {
 
       <RolesSection
         roles={sortedRoles}
-        newRoleName={newRoleName}
-        onNewRoleNameChange={setNewRoleName}
-        newRolePerms={newRolePerms}
-        onToggleNewRolePerm={toggleNewRolePerm}
-        onCreateRole={handleCreateRole}
+        resourcesCatalog={resourcesCatalog}
+        savingRole={savingRole}
+        roleError={roleError}
+        onClearRoleError={() => setRoleError('')}
+        onSaveRole={handleSaveRole}
         onToggleRoleSort={toggleRoleSort}
-        onToggleExistingRolePerm={handleToggleExistingRolePerm}
         onConfirmDeleteRole={confirmDeleteRole}
       />
     </div>

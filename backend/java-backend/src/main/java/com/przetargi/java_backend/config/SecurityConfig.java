@@ -37,10 +37,17 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/**").permitAll()
                 // Wewnętrzny ingestion z Pythona
                 .requestMatchers("/api/internal/**").permitAll()
-                // Panel admina
+                // Endpointy API (granularne uprawnienia egzekwowane przez PermissionService)
+                .requestMatchers("/api/admin/endpoints/**").authenticated()
+                // Panel admina (role, użytkownicy, backup)
+                .requestMatchers("/api/admin/roles/**", "/api/admin/users/**", "/api/admin/backup/**").hasRole("ADMIN")
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                // Uprawnienia zalogowanego użytkownika
+                .requestMatchers("/api/permissions/**").authenticated()
                 // Konfiguracje AI (dostępem do zakładki steruje system ról w panelu)
                 .requestMatchers("/api/ai-configs/**").authenticated()
+                // Analiza AI raportów (dostępem do zakładki steruje system ról w panelu)
+                .requestMatchers("/api/ai-analysis/**").authenticated()
                 // Grupy i podgrupy (dostępem do zakładki steruje system ról w panelu)
                 .requestMatchers("/api/groups/**").authenticated()
                 // Przesyłanie przetargów i raportów między użytkownikami w grupach

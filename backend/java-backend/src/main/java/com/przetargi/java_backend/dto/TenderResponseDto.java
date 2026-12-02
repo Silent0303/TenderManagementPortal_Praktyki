@@ -22,6 +22,7 @@ public class TenderResponseDto {
     private String groupKey;
     private Boolean hasUnreadUpdate;
     private OffsetDateTime lastUpdatedAt;
+    private OffsetDateTime lastUpdateCheckedAt;
     private OffsetDateTime createdAt;
 
     public static TenderResponseDto fromEntity(Tender tender) {
@@ -37,6 +38,7 @@ public class TenderResponseDto {
                 .groupKey(tender.getGroupKey())
                 .hasUnreadUpdate(tender.getHasUnreadUpdate())
                 .lastUpdatedAt(tender.getLastUpdatedAt())
+                .lastUpdateCheckedAt(tender.getLastUpdateCheckedAt())
                 .createdAt(tender.getCreatedAt())
                 .build();
     }
@@ -56,6 +58,7 @@ public class TenderResponseDto {
                 .groupKey(tender.getGroupKey())
                 .hasUnreadUpdate(Boolean.TRUE.equals(ut.getHasUnreadUpdate()))
                 .lastUpdatedAt(tender.getLastUpdatedAt())
+                .lastUpdateCheckedAt(tender.getLastUpdateCheckedAt())
                 .createdAt(ut.getCreatedAt() != null ? ut.getCreatedAt() : tender.getCreatedAt())
                 .build();
     }
@@ -73,6 +76,7 @@ public class TenderResponseDto {
                 .groupKey(tender.getGroupKey())
                 .hasUnreadUpdate(false)
                 .lastUpdatedAt(tender.getLastUpdatedAt())
+                .lastUpdateCheckedAt(tender.getLastUpdateCheckedAt())
                 .createdAt(tender.getCreatedAt())
                 .build();
     }

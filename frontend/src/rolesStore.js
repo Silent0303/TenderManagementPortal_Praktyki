@@ -1,38 +1,147 @@
-export const CONFIGURABLE_PERMISSIONS = [
-  { id: 'ENDPOINTS', label: 'Endpointy' },
-  { id: 'KEYWORDS', label: 'Keywordsy' },
-  { id: 'SMTP', label: 'SMTP' },
-  { id: 'ai', label: 'Integracje AI' },
-  { id: 'groups', label: 'Grupy' },
-  { id: 'USERS', label: 'Użytkownicy' },
-];
+import { getMyPermissions } from './services/rolesApi';
 
 export const RESOURCE_TYPES = {
   ENDPOINT: 'ENDPOINT',
-  KEYWORD: 'KEYWORD',
-  SMTP: 'SMTP',
-  AI: 'AI',
+  KEYWORD: 'KEYWORD_CATEGORY',
+  SMTP: 'SMTP_ACCOUNT',
+  AI: 'AI_CONFIG',
 };
 
-const ALL_PERMISSION_IDS = CONFIGURABLE_PERMISSIONS.map((p) => p.id);
-
-const DEFAULT_ROLES = [
+export const RESOURCE_META = [
   {
-    name: 'ROLE_ADMIN',
-    permissions: [...ALL_PERMISSION_IDS],
-    isSystem: true,
+    type: RESOURCE_TYPES.ENDPOINT,
+    permKey: 'ENDPOINTS',
+    catalogKey: 'endpoints',
+    label: 'Endpointy',
+    actions: [
+      { key: 'use', label: 'Używanie' },
+      { key: 'view', label: 'Podgląd zakładki' },
+      { key: 'create', label: 'Dodawanie' },
+      { key: 'edit', label: 'Edycja' },
+      { key: 'delete', label: 'Usuwanie' },
+      { key: 'test', label: 'Testowanie' },
+    ],
   },
   {
-    name: 'ROLE_USER',
-    permissions: [],
-    isSystem: true,
+    type: RESOURCE_TYPES.KEYWORD,
+    permKey: 'KEYWORDS',
+    catalogKey: 'keywords',
+    label: 'Słowa kluczowe',
+    actions: [
+      { key: 'use', label: 'Używanie' },
+      { key: 'view', label: 'Podgląd zakładki' },
+      { key: 'create', label: 'Dodawanie' },
+      { key: 'edit', label: 'Edycja' },
+      { key: 'delete', label: 'Usuwanie' },
+    ],
+  },
+  {
+    type: RESOURCE_TYPES.SMTP,
+    permKey: 'SMTP',
+    catalogKey: 'smtp',
+    label: 'Konta SMTP',
+    actions: [
+      { key: 'use', label: 'Używanie' },
+      { key: 'view', label: 'Podgląd zakładki' },
+      { key: 'create', label: 'Dodawanie' },
+      { key: 'edit', label: 'Edycja' },
+      { key: 'delete', label: 'Usuwanie' },
+    ],
+  },
+  {
+    type: RESOURCE_TYPES.AI,
+    permKey: 'AI_CONFIGS',
+    catalogKey: 'aiConfigs',
+    label: 'Integracje AI',
+    actions: [
+      { key: 'use', label: 'Używanie' },
+      { key: 'view', label: 'Podgląd zakładki' },
+      { key: 'create', label: 'Dodawanie' },
+      { key: 'edit', label: 'Edycja' },
+      { key: 'delete', label: 'Usuwanie' },
+    ],
   },
 ];
 
-const ROLES_KEY = 'app_custom_roles_v3';
-const USER_ROLES_MAP_KEY = 'app_user_roles_map_v2';
-const RESOURCE_ACCESS_KEY = 'app_resource_role_access_v1';
+export function createEmptyRolePermissions() {
+  return {
+    ENDPOINTS: {
+      use: true,
+      view: false,
+      create: false,
+      edit: false,
+      delete: false,
+      test: false,
+      allVisible: false,
+    },
+    KEYWORDS: {
+      use: true,
+      view: false,
+      create: false,
+      edit: false,
+      delete: false,
+      allVisible: false,
+    },
+    SMTP: {
+      use: true,
+      view: false,
+      create: false,
+      edit: false,
+      delete: false,
+      allVisible: false,
+    },
+    AI_CONFIGS: {
+      use: true,
+      view: false,
+      create: false,
+      edit: false,
+      delete: false,
+      allVisible: false,
+    },
+  };
+}
 
+export function normalizeResourceType(raw) {
+  const upper = String(raw || '').trim().toUpperCase();
+  switch (upper) {
+    case 'ENDPOINT':
+    case 'ENDPOINTS':
+      return RESOURCE_TYPES.ENDPOINT;
+    case 'KEYWORD':
+    case 'KEYWORDS':
+    case 'KEYWORD_CATEGORY':
+    case 'KEYWORD_CATEGORIES':
+      return RESOURCE_TYPES.KEYWORD;
+    case 'SMTP':
+    case 'SMTP_ACCOUNT':
+    case 'SMTP_ACCOUNTS':
+      return RESOURCE_TYPES.SMTP;
+    case 'AI':
+    case 'AI_CONFIG':
+    case 'AI_CONFIGS':
+      return RESOURCE_TYPES.AI;
+    default:
+      return upper;
+  }
+}
+
+function toPermissionKey(resourceType) {
+  const norm = normalizeResourceType(resourceType);
+  switch (norm) {
+    case RESOURCE_TYPES.ENDPOINT:
+      return 'ENDPOINTS';
+    case RESOURCE_TYPES.KEYWORD:
+      return 'KEYWORDS';
+    case RESOURCE_TYPES.SMTP:
+      return 'SMTP';
+    case RESOURCE_TYPES.AI:
+      return 'AI_CONFIGS';
+    default:
+      return null;
+  }
+}
+
+let permissionsState = null;
 let roleStoreVersion = 0;
 
 function notifyRolesUpdated() {
@@ -42,215 +151,93 @@ function notifyRolesUpdated() {
 
 export function subscribeRoleStore(listener) {
   window.addEventListener('rolesUpdated', listener);
-  window.addEventListener('storage', listener);
   return () => {
     window.removeEventListener('rolesUpdated', listener);
-    window.removeEventListener('storage', listener);
   };
 }
 
 export function getRoleStoreSnapshot() {
-  return `${roleStoreVersion}:${localStorage.getItem(ROLES_KEY) || ''}:${localStorage.getItem(USER_ROLES_MAP_KEY) || ''}:${localStorage.getItem(RESOURCE_ACCESS_KEY) || ''}`;
+  return roleStoreVersion;
 }
 
-function enforceAdminRights(roles) {
-  const list = Array.isArray(roles) ? roles : [...DEFAULT_ROLES];
-  let hasAdmin = false;
-  const normalized = list.map((r) => {
-    if (r.name === 'ROLE_ADMIN') {
-      hasAdmin = true;
-      return {
-        ...r,
-        permissions: [...ALL_PERMISSION_IDS],
-        isSystem: true,
-      };
-    }
-    return r;
-  });
-  if (!hasAdmin) {
-    normalized.unshift({
-      name: 'ROLE_ADMIN',
-      permissions: [...ALL_PERMISSION_IDS],
-      isSystem: true,
-    });
-  }
-  return normalized;
+export function getMyPermissionsState() {
+  return permissionsState;
 }
 
-export function getRoles() {
-  const saved = localStorage.getItem(ROLES_KEY);
-  if (!saved) {
-    localStorage.setItem(ROLES_KEY, JSON.stringify(DEFAULT_ROLES));
-    return DEFAULT_ROLES;
-  }
-  try {
-    return enforceAdminRights(JSON.parse(saved));
-  } catch {
-    return DEFAULT_ROLES;
-  }
+export async function loadMyPermissions() {
+  const data = await getMyPermissions();
+  permissionsState = data || null;
+  notifyRolesUpdated();
+  return permissionsState;
 }
 
-export function saveRoles(roles) {
-  const safeRoles = enforceAdminRights(roles);
-  localStorage.setItem(ROLES_KEY, JSON.stringify(safeRoles));
+export function clearPermissionsStore() {
+  permissionsState = null;
   notifyRolesUpdated();
 }
 
-export function getUserRolesMap() {
-  try {
-    return JSON.parse(localStorage.getItem(USER_ROLES_MAP_KEY) || '{}');
-  } catch {
-    return {};
+export function isCurrentUserAdmin() {
+  return Boolean(permissionsState?.isAdmin);
+}
+
+export function getResourcePermissions(resourceType) {
+  const permKey = toPermissionKey(resourceType);
+  if (!permKey) {
+    return { use: false, view: false, create: false, edit: false, delete: false, test: false, allVisible: false };
   }
-}
-
-export function setUserCustomRole(username, roleName) {
-  if (username && username.toLowerCase() === 'admin') {
-    return;
+  if (permissionsState?.isAdmin) {
+    return { use: true, view: true, create: true, edit: true, delete: true, test: true, allVisible: true };
   }
-  const map = getUserRolesMap();
-  map[username] = roleName;
-  localStorage.setItem(USER_ROLES_MAP_KEY, JSON.stringify(map));
-  notifyRolesUpdated();
-}
-
-export function getEffectiveUserRole(username, backendRole) {
-  if (username && username.toLowerCase() === 'admin') {
-    return 'ROLE_ADMIN';
+  const section = permissionsState?.permissions?.[permKey];
+  if (!section) {
+    return { use: false, view: false, create: false, edit: false, delete: false, test: false, allVisible: false };
   }
-  const map = getUserRolesMap();
-  return map[username] || backendRole || 'ROLE_USER';
-}
-
-export function getCurrentUserEffectiveRole() {
-  return getEffectiveUserRole(localStorage.getItem('username'), localStorage.getItem('role'));
-}
-
-export function getRolePermissions(roleName) {
-  if (roleName === 'ROLE_ADMIN') {
-    return [...ALL_PERMISSION_IDS];
-  }
-  const roles = getRoles();
-  const found = roles.find((r) => r.name === roleName);
-  return found ? found.permissions : [];
-}
-
-export function mapToBackendRole(roleName) {
-  if (roleName === 'ROLE_ADMIN') return 'ROLE_ADMIN';
-  const perms = getRolePermissions(roleName);
-  return perms.length > 0 ? 'ROLE_ADMIN' : 'ROLE_USER';
-}
-
-function makeResourceKey(resourceType, resourceId) {
-  return `${resourceType}:${String(resourceId)}`;
-}
-
-export function getResourceAccessMap() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(RESOURCE_ACCESS_KEY) || '{}');
-    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveResourceAccessMap(map) {
-  localStorage.setItem(RESOURCE_ACCESS_KEY, JSON.stringify(map));
-  notifyRolesUpdated();
-}
-
-/**
- * Zwraca null gdy zasób jest dostępny dla wszystkich ról (brak ograniczeń),
- * albo tablicę nazw ról z dostępem (zawsze zawierającą ROLE_ADMIN).
- */
-export function getResourceAllowedRoles(resourceType, resourceId) {
-  if (resourceId === null || resourceId === undefined) return null;
-  const map = getResourceAccessMap();
-  const entry = map[makeResourceKey(resourceType, resourceId)];
-  if (!Array.isArray(entry)) return null;
-  const set = new Set(entry);
-  set.add('ROLE_ADMIN');
-  return Array.from(set);
-}
-
-/**
- * Ustawia dostęp dla zasobu. Przekazanie null usuwa ograniczenia (dostęp dla wszystkich ról).
- */
-export function setResourceAllowedRoles(resourceType, resourceId, allowedRoles) {
-  if (resourceId === null || resourceId === undefined) return;
-  const map = getResourceAccessMap();
-  const key = makeResourceKey(resourceType, resourceId);
-
-  if (allowedRoles === null || allowedRoles === undefined) {
-    delete map[key];
-  } else {
-    const set = new Set(Array.isArray(allowedRoles) ? allowedRoles : []);
-    set.add('ROLE_ADMIN');
-    map[key] = Array.from(set);
-  }
-
-  saveResourceAccessMap(map);
-}
-
-export function removeResourceAccess(resourceType, resourceId) {
-  if (resourceId === null || resourceId === undefined) return;
-  const map = getResourceAccessMap();
-  const key = makeResourceKey(resourceType, resourceId);
-  if (key in map) {
-    delete map[key];
-    saveResourceAccessMap(map);
-  }
-}
-
-export function removeRoleFromResourceAccess(roleName) {
-  if (!roleName || roleName === 'ROLE_ADMIN') return;
-  const map = getResourceAccessMap();
-  let changed = false;
-  Object.keys(map).forEach((key) => {
-    if (Array.isArray(map[key]) && map[key].includes(roleName)) {
-      map[key] = map[key].filter((r) => r !== roleName);
-      if (!map[key].includes('ROLE_ADMIN')) {
-        map[key].unshift('ROLE_ADMIN');
-      }
-      changed = true;
-    }
-  });
-  if (changed) {
-    saveResourceAccessMap(map);
-  }
-}
-
-export function canRoleAccessResource(resourceType, resourceId, roleName) {
-  const effectiveRole = roleName || getCurrentUserEffectiveRole();
-  if (effectiveRole === 'ROLE_ADMIN') return true;
-  const allowed = getResourceAllowedRoles(resourceType, resourceId);
-  if (allowed === null) return true;
-  return allowed.includes(effectiveRole);
-}
-
-export function filterAccessibleResources(resourceType, items, roleName) {
-  if (!Array.isArray(items)) return [];
-  const effectiveRole = roleName || getCurrentUserEffectiveRole();
-  if (effectiveRole === 'ROLE_ADMIN') return items;
-  return items.filter((item) => canRoleAccessResource(resourceType, item?.id, effectiveRole));
-}
-
-export function getResourceAccessSummary(resourceType, resourceId) {
-  const allRoles = getRoles();
-  const allowed = getResourceAllowedRoles(resourceType, resourceId);
-  if (allowed === null) {
-    return {
-      isRestricted: false,
-      allowedCount: allRoles.length,
-      totalRoles: allRoles.length,
-    };
-  }
-  const existingAllowedCount = allRoles.filter(
-    (r) => r.name === 'ROLE_ADMIN' || allowed.includes(r.name)
-  ).length;
   return {
-    isRestricted: true,
-    allowedCount: existingAllowedCount,
-    totalRoles: allRoles.length,
+    use: Boolean(section.use),
+    view: Boolean(section.view),
+    create: Boolean(section.create),
+    edit: Boolean(section.edit),
+    delete: Boolean(section.delete),
+    test: Boolean(section.test),
+    allVisible: Boolean(section.allVisible),
   };
+}
+
+export function hasResourceAction(resourceType, action) {
+  if (permissionsState?.isAdmin) return true;
+  const perms = getResourcePermissions(resourceType);
+  return Boolean(perms[String(action || '').toLowerCase()]);
+}
+
+export function canViewResourceTab(resourceType) {
+  if (permissionsState?.isAdmin) return true;
+  const norm = normalizeResourceType(resourceType);
+  const perms = getResourcePermissions(norm);
+  return Boolean(
+    perms.view ||
+      perms.create ||
+      perms.edit ||
+      perms.delete ||
+      (norm === RESOURCE_TYPES.ENDPOINT && perms.test)
+  );
+}
+
+export function canAccessResource(resourceType, resourceId) {
+  if (resourceId === null || resourceId === undefined) return false;
+  if (!permissionsState) return true;
+  if (permissionsState.isAdmin) return true;
+  const norm = normalizeResourceType(resourceType);
+  if (permissionsState.allVisibleByType?.[norm]) return true;
+  const allowedIds = permissionsState.accessibleResourceIds?.[norm];
+  if (!Array.isArray(allowedIds)) return false;
+  return allowedIds.includes(Number(resourceId));
+}
+
+export function filterAccessibleResources(resourceType, items) {
+  if (!Array.isArray(items)) return [];
+  if (!permissionsState || permissionsState.isAdmin) return items;
+  const norm = normalizeResourceType(resourceType);
+  if (permissionsState.allVisibleByType?.[norm]) return items;
+  const allowedSet = new Set((permissionsState.accessibleResourceIds?.[norm] || []).map(Number));
+  return items.filter((item) => item?.id != null && allowedSet.has(Number(item.id)));
 }

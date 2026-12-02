@@ -5,14 +5,19 @@ import com.przetargi.java_backend.entity.AutomationProfile;
 import com.przetargi.java_backend.entity.FetchRun;
 import com.przetargi.java_backend.entity.KeywordCategory;
 import com.przetargi.java_backend.entity.Tender;
+import com.przetargi.java_backend.entity.User;
 import com.przetargi.java_backend.entity.UserTender;
+import com.przetargi.java_backend.entity.enums.ResourceAction;
+import com.przetargi.java_backend.entity.enums.ResourceType;
 import com.przetargi.java_backend.entity.enums.TenderStatus;
 import com.przetargi.java_backend.repository.ApiEndpointRepository;
 import com.przetargi.java_backend.repository.AutomationProfileRepository;
 import com.przetargi.java_backend.repository.FetchRunRepository;
 import com.przetargi.java_backend.repository.KeywordCategoryRepository;
 import com.przetargi.java_backend.repository.TenderRepository;
+import com.przetargi.java_backend.repository.UserRepository;
 import com.przetargi.java_backend.repository.UserTenderRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
@@ -46,6 +51,47 @@ public class TenderExecutionService {
     private final ReportEmailService reportEmailService;
     private final AutomationNotificationService notificationService;
     private final CurrentUserService currentUserService;
+    private final UserRepository userRepository;
+    private final PermissionService permissionService;
+
+    @Autowired
+    public TenderExecutionService(
+            ApiEndpointRepository endpointRepository,
+            KeywordCategoryRepository keywordCategoryRepository,
+            TenderRepository tenderRepository,
+            UserTenderRepository userTenderRepository,
+            FetchRunRepository fetchRunRepository,
+            AutomationProfileRepository profileRepository,
+            TenderDateService dateService,
+            TenderSourceFetchService sourceFetchService,
+            KeywordMatchingService keywordMatchingService,
+            CategoryQueryService categoryQueryService,
+            ObservedTenderUpdateService observedUpdateService,
+            ReportExportService reportExportService,
+            ReportEmailService reportEmailService,
+            AutomationNotificationService notificationService,
+            CurrentUserService currentUserService,
+            UserRepository userRepository,
+            PermissionService permissionService
+    ) {
+        this.endpointRepository = endpointRepository;
+        this.keywordCategoryRepository = keywordCategoryRepository;
+        this.tenderRepository = tenderRepository;
+        this.userTenderRepository = userTenderRepository;
+        this.fetchRunRepository = fetchRunRepository;
+        this.profileRepository = profileRepository;
+        this.dateService = dateService;
+        this.sourceFetchService = sourceFetchService;
+        this.keywordMatchingService = keywordMatchingService;
+        this.categoryQueryService = categoryQueryService;
+        this.observedUpdateService = observedUpdateService;
+        this.reportExportService = reportExportService;
+        this.reportEmailService = reportEmailService;
+        this.notificationService = notificationService;
+        this.currentUserService = currentUserService;
+        this.userRepository = userRepository;
+        this.permissionService = permissionService;
+    }
 
     public TenderExecutionService(
             ApiEndpointRepository endpointRepository,
@@ -64,21 +110,10 @@ public class TenderExecutionService {
             AutomationNotificationService notificationService,
             CurrentUserService currentUserService
     ) {
-        this.endpointRepository = endpointRepository;
-        this.keywordCategoryRepository = keywordCategoryRepository;
-        this.tenderRepository = tenderRepository;
-        this.userTenderRepository = userTenderRepository;
-        this.fetchRunRepository = fetchRunRepository;
-        this.profileRepository = profileRepository;
-        this.dateService = dateService;
-        this.sourceFetchService = sourceFetchService;
-        this.keywordMatchingService = keywordMatchingService;
-        this.categoryQueryService = categoryQueryService;
-        this.observedUpdateService = observedUpdateService;
-        this.reportExportService = reportExportService;
-        this.reportEmailService = reportEmailService;
-        this.notificationService = notificationService;
-        this.currentUserService = currentUserService;
+        this(endpointRepository, keywordCategoryRepository, tenderRepository, userTenderRepository,
+                fetchRunRepository, profileRepository, dateService, sourceFetchService, keywordMatchingService,
+                categoryQueryService, observedUpdateService, reportExportService, reportEmailService,
+                notificationService, currentUserService, null, null);
     }
 
     public ExecutionSummary executeProfileNow(Long profileId) {
@@ -160,6 +195,13 @@ public class TenderExecutionService {
             Long smtpId = profile.getSmtpAccountId();
             List<String> emails = reportEmailService.parseEmails(profile.getRecipientEmails());
             if (smtpId != null && !emails.isEmpty() && summary.fetchRunId() != null) {
+                if (permissionService != null && userRepository != null && ownerUserId != null) {
+                    User owner = userRepository.findById(ownerUserId).orElse(null);
+                    if (owner != null) {
+                        permissionService.requireAction(owner, ResourceType.SMTP_ACCOUNT, ResourceAction.USE);
+                        permissionService.requireResourceAccess(owner, ResourceType.SMTP_ACCOUNT, smtpId);
+                    }
+                }
                 details.append("\n--- Wysyłka e-mail (SMTP) ---\n");
                 try {
                     EmailDispatchResult mailRes = reportEmailService.sendRunsToEmails(
@@ -268,6 +310,21 @@ public class TenderExecutionService {
                 ? ownerUserId
                 : currentUserService.resolveUserId(null).orElse(null);
 
+        User effectiveUser = (effectiveUserId != null && userRepository != null)
+                ? userRepository.findById(effectiveUserId).orElse(null)
+                : null;
+        if (effectiveUser != null && permissionService != null) {
+            permissionService.requireUseAndAccess(effectiveUser, ResourceType.ENDPOINT, endpointIds);
+            if (categoryQuery != null && !categoryQuery.isBlank()) {
+                permissionService.requireAction(effectiveUser, ResourceType.KEYWORD_CATEGORY, ResourceAction.USE);
+                if (categoryIds != null && !categoryIds.isEmpty()) {
+                    permissionService.requireUseAndAccess(effectiveUser, ResourceType.KEYWORD_CATEGORY, categoryIds);
+                }
+            } else {
+                permissionService.requireUseAndAccess(effectiveUser, ResourceType.KEYWORD_CATEGORY, categoryIds);
+            }
+        }
+
         String fallbackMode = (matchMode != null && !matchMode.isBlank()) ? matchMode : "OR";
         List<ApiEndpoint> selectedEndpoints = endpointRepository.findAllById(endpointIds != null ? endpointIds : List.of());
         boolean usingQuery = categoryQuery != null && !categoryQuery.isBlank();
@@ -278,6 +335,10 @@ public class TenderExecutionService {
             List<KeywordCategory> availableCategories = (categoryIds != null && !categoryIds.isEmpty())
                     ? keywordCategoryRepository.findAllById(categoryIds)
                     : keywordCategoryRepository.findAll();
+            if (effectiveUser != null && permissionService != null) {
+                availableCategories = permissionService.filterAccessible(
+                        effectiveUser, ResourceType.KEYWORD_CATEGORY, availableCategories, KeywordCategory::getId);
+            }
             parsedQuery = categoryQueryService.parse(categoryQuery, availableCategories);
             selectedCategories = parsedQuery.referencedCategories();
         } else {
@@ -529,6 +590,10 @@ public class TenderExecutionService {
         return observedUpdateService.checkUpdatesForObservedTenders();
     }
 
+    public ObservedCheckSummary checkUpdatesForObservedTenders(boolean includeExpired) {
+        return observedUpdateService.checkUpdatesForObservedTenders(includeExpired);
+    }
+
     public FetchRun createReportFromObserved(List<Long> tenderIds, List<Long> updateIds, String reportName) {
         return reportExportService.createReportFromObserved(tenderIds, updateIds, reportName);
     }
@@ -591,7 +656,17 @@ public class TenderExecutionService {
                     excludedCount, zeroScoreSkippedCount, logs, false);
         }
     }
-    public record ObservedCheckSummary(int checkedEndpoints, int observedTendersCount, int updatesFound, List<SourceLog> logs) {}
+    public record ObservedCheckSummary(
+            int checkedEndpoints,
+            int observedTendersCount,
+            int updatesFound,
+            int skippedExpiredCount,
+            List<SourceLog> logs
+    ) {
+        public ObservedCheckSummary(int checkedEndpoints, int observedTendersCount, int updatesFound, List<SourceLog> logs) {
+            this(checkedEndpoints, observedTendersCount, updatesFound, 0, logs);
+        }
+    }
     public record ExcelExportResult(String filename, String base64, int count) {}
     public record EmailDispatchResult(boolean sent, String message, String base64, String filename) {}
 }

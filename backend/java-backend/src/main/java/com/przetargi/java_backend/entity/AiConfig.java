@@ -32,6 +32,9 @@ public class AiConfig {
     @Column(name = "is_default", nullable = false)
     private boolean isDefault = false;
 
+    @Column(name = "monthly_token_limit")
+    private Long monthlyTokenLimit;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -66,6 +69,8 @@ public class AiConfig {
     public void setActive(boolean active) { this.active = active; }
     public boolean isDefault() { return isDefault; }
     public void setDefault(boolean aDefault) { isDefault = aDefault; }
+    public Long getMonthlyTokenLimit() { return monthlyTokenLimit; }
+    public void setMonthlyTokenLimit(Long monthlyTokenLimit) { this.monthlyTokenLimit = monthlyTokenLimit; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
 }

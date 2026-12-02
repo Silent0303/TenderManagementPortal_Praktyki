@@ -18,13 +18,23 @@ import {
   updateEndpoint,
   updateEndpointNotes,
 } from '../services/endpointsApi';
-import { RESOURCE_TYPES, removeResourceAccess } from '../rolesStore';
+import { RESOURCE_TYPES, loadMyPermissions } from '../rolesStore';
+import { useUserPermissions } from '../hooks/useAccessibleResources';
+import { getResourceGrantSummaries } from '../services/rolesApi';
 import { useSort } from '../hooks/useSort';
 import { usePagination } from '../hooks/usePagination';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
 export default function EndpointsView() {
+  const { isAdmin, hasAction } = useUserPermissions();
+  const canCreate = hasAction(RESOURCE_TYPES.ENDPOINT, 'create');
+  const canEdit = hasAction(RESOURCE_TYPES.ENDPOINT, 'edit');
+  const canDelete = hasAction(RESOURCE_TYPES.ENDPOINT, 'delete');
+  const canTest = hasAction(RESOURCE_TYPES.ENDPOINT, 'test');
+
   const [endpoints, setEndpoints] = useState([]);
+  const [grantSummaries, setGrantSummaries] = useState({});
+  const [formError, setFormError] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [testingId, setTestingId] = useState(null);
@@ -34,7 +44,6 @@ export default function EndpointsView() {
   const [noteModal, setNoteModal] = useState(null);
   const [savingNote, setSavingNote] = useState(false);
   const [accessModalEndpoint, setAccessModalEndpoint] = useState(null);
-  const [, setAccessTick] = useState(0);
 
   const { confirmDialog, openConfirm, closeConfirm } = useConfirmDialog();
   const { toggleSort, sortedItems: sortedEndpoints } = useSort(endpoints, {
@@ -48,18 +57,28 @@ export default function EndpointsView() {
 
   const fetchEndpoints = useCallback(async () => {
     try {
-      const data = await getEndpoints();
+      const [data, summaries] = await Promise.all([
+        getEndpoints(),
+        isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.ENDPOINT).catch(() => ({})) : Promise.resolve({}),
+      ]);
       setEndpoints(data);
+      setGrantSummaries(summaries || {});
     } catch (err) {
       console.error('Błąd pobierania endpointów:', err);
     }
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     let cancelled = false;
-    getEndpoints()
-      .then((data) => {
-        if (!cancelled) setEndpoints(data);
+    Promise.all([
+      getEndpoints(),
+      isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.ENDPOINT).catch(() => ({})) : Promise.resolve({}),
+    ])
+      .then(([data, summaries]) => {
+        if (!cancelled) {
+          setEndpoints(data);
+          setGrantSummaries(summaries || {});
+        }
       })
       .catch((err) => {
         console.error('Błąd pobierania endpointów:', err);
@@ -67,20 +86,23 @@ export default function EndpointsView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAdmin]);
 
   const handleCreate = async (payload) => {
+    setFormError('');
     try {
       await createEndpoint(payload);
-      await fetchEndpoints();
+      await Promise.all([fetchEndpoints(), loadMyPermissions().catch(() => null)]);
       return true;
     } catch (err) {
       console.error('Błąd dodawania źródła:', err);
+      setFormError(err.response?.data?.message || err.message || 'Nie udało się dodać endpointu.');
       return false;
     }
   };
 
   const handleToggleActive = async (ep) => {
+    setFormError('');
     try {
       await updateEndpoint(ep.id, { ...ep, isActive: !ep.isActive });
       fetchEndpoints();
@@ -90,6 +112,7 @@ export default function EndpointsView() {
   };
 
   const startEdit = (ep) => {
+    setFormError('');
     setEditingId(ep.id);
     setEditForm({
       name: ep.name,
@@ -97,6 +120,7 @@ export default function EndpointsView() {
       httpMethod: ep.httpMethod,
       payload: ep.httpMethod === 'GET' ? '' : ep.payload || '',
       linkTemplate: ep.linkTemplate || '',
+      detailUrlTemplate: ep.detailUrlTemplate || '',
       isActive: ep.isActive,
     });
   };
@@ -107,16 +131,19 @@ export default function EndpointsView() {
       if (!check.valid) return;
     }
 
+    setFormError('');
     try {
       await updateEndpoint(id, {
         ...editForm,
         payload: editForm.httpMethod === 'GET' ? '' : (editForm.payload || '').trim(),
         linkTemplate: (editForm.linkTemplate || '').trim(),
+        detailUrlTemplate: (editForm.detailUrlTemplate || '').trim(),
       });
       setEditingId(null);
       fetchEndpoints();
     } catch (err) {
       console.error('Błąd zapisu endpointu:', err);
+      setFormError(err.response?.data?.message || err.message || 'Nie udało się zapisać zmian endpointu.');
     }
   };
 
@@ -126,7 +153,6 @@ export default function EndpointsView() {
       message: `Czy na pewno chcesz usunąć endpoint "${ep.name}"?`,
       onConfirm: async () => {
         await deleteEndpoint(ep.id);
-        removeResourceAccess(RESOURCE_TYPES.ENDPOINT, ep.id);
         fetchEndpoints();
       },
     });
@@ -249,9 +275,9 @@ export default function EndpointsView() {
         resourceTypeLabel="Endpoint"
         resourceId={accessModalEndpoint?.id}
         resourceName={accessModalEndpoint?.name}
-        usageHint="Wybierz, które role mogą korzystać z tego endpointu w Wyszukiwarce oraz w profilach Automatyzacji."
+        usageHint="Wybierz, które role, grupy lub użytkownicy mają dostęp do tego endpointu w Wyszukiwarce oraz w profilach Automatyzacji."
         onClose={() => setAccessModalEndpoint(null)}
-        onSaved={() => setAccessTick((t) => t + 1)}
+        onSaved={() => fetchEndpoints()}
       />
 
       <div>
@@ -263,7 +289,20 @@ export default function EndpointsView() {
         </p>
       </div>
 
-      <EndpointCreateForm onCreate={handleCreate} />
+      {formError && (
+        <div className="p-3.5 bg-red-50 border-2 border-red-600 rounded-xl text-xs font-extrabold text-black flex items-center justify-between gap-2">
+          <span>{formError}</span>
+          <button
+            type="button"
+            onClick={() => setFormError('')}
+            className="px-2 py-0.5 rounded hover:bg-red-100 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {canCreate && <EndpointCreateForm onCreate={handleCreate} />}
 
       <EndpointsTable
         endpoints={paginatedEndpoints}
@@ -283,8 +322,12 @@ export default function EndpointsView() {
         testingId={testingId}
         testStatuses={testStatuses}
         onOpenNote={(ep) => setNoteModal({ endpoint: ep, text: ep.notes || '' })}
-        onOpenAccess={(ep) => setAccessModalEndpoint(ep)}
+        onOpenAccess={isAdmin ? (ep) => setAccessModalEndpoint(ep) : null}
         onConfirmDelete={confirmDelete}
+        grantSummaries={grantSummaries}
+        canEdit={canEdit}
+        canDelete={canDelete}
+        canTest={canTest}
       />
     </div>
   );

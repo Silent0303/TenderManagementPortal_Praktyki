@@ -15,6 +15,7 @@ public class ApiEndpointDto {
     private String httpMethod;
     private String payload;
     private String linkTemplate;
+    private String detailUrlTemplate;
     private String notes;
     private Boolean isActive;
     private OffsetDateTime lastSyncAt;
@@ -28,6 +29,7 @@ public class ApiEndpointDto {
                 .httpMethod(entity.getHttpMethod())
                 .payload(entity.getPayload())
                 .linkTemplate(entity.getLinkTemplate())
+                .detailUrlTemplate(entity.getDetailUrlTemplate())
                 .notes(entity.getNotes())
                 .isActive(entity.getIsActive())
                 .lastSyncAt(entity.getLastSyncAt())

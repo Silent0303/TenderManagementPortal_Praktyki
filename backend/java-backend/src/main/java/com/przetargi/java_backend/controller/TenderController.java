@@ -58,8 +58,17 @@ public class TenderController {
     }
 
     @PostMapping("/observed/check-updates")
-    public ResponseEntity<TenderExecutionService.ObservedCheckSummary> checkObservedUpdates() {
-        return ResponseEntity.ok(tenderService.checkObservedUpdates());
+    public ResponseEntity<TenderExecutionService.ObservedCheckSummary> checkObservedUpdates(
+            @RequestParam(name = "includeExpired", defaultValue = "false") boolean includeExpired
+    ) {
+        return ResponseEntity.ok(tenderService.checkObservedUpdates(includeExpired));
+    }
+
+    @PostMapping("/{id}/check-updates")
+    public ResponseEntity<TenderExecutionService.ObservedCheckSummary> checkSingleTenderUpdates(
+            @PathVariable Long id
+    ) {
+        return ResponseEntity.ok(tenderService.checkSingleObservedTenderUpdate(id));
     }
 
     @PostMapping("/observed/report")

@@ -10,6 +10,7 @@ import ObservedGroupCard from './observed/ObservedGroupCard';
 import { buildDiffVersions } from './observed/observedUtils';
 import {
   checkObservedUpdates,
+  checkSingleTenderUpdates,
   createObservedReport,
   deleteTender,
   deleteTenderUpdate,
@@ -33,6 +34,8 @@ export default function ObservedView() {
   const [sortBy, setSortBy] = useState('ORDER');
 
   const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [checkingSingleId, setCheckingSingleId] = useState(null);
+  const [includeExpired, setIncludeExpired] = useState(false);
   const [checkResult, setCheckResult] = useState(null);
 
   const [selectedTenderIds, setSelectedTenderIds] = useState([]);
@@ -200,7 +203,7 @@ export default function ObservedView() {
     setCheckingUpdates(true);
     setCheckResult(null);
     try {
-      const data = await checkObservedUpdates();
+      const data = await checkObservedUpdates(includeExpired);
       setCheckResult(data);
       await fetchObserved();
       notifyBadgeRefresh();
@@ -211,6 +214,31 @@ export default function ObservedView() {
       });
     } finally {
       setCheckingUpdates(false);
+    }
+  };
+
+  const handleCheckSingleTender = async (tender) => {
+    if (!tender?.id) return;
+    setCheckingSingleId(tender.id);
+    setCheckResult(null);
+    try {
+      const data = await checkSingleTenderUpdates(tender.id);
+      setCheckResult({
+        ...data,
+        singleTenderTitle: tender.title,
+      });
+      await fetchObserved();
+      notifyBadgeRefresh();
+    } catch (err) {
+      console.error('Błąd sprawdzania pojedynczego przetargu:', err);
+      setCheckResult({
+        error:
+          err.response?.data?.message ||
+          err.message ||
+          'Nie udało się sprawdzić aktualizacji dla tego przetargu.',
+      });
+    } finally {
+      setCheckingSingleId(null);
     }
   };
 
@@ -355,15 +383,30 @@ export default function ObservedView() {
           </div>
         </div>
 
-        <button
-          type="button"
-          disabled={checkingUpdates || items.length === 0}
-          onClick={handleCheckUpdates}
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-extrabold rounded-xl text-xs shadow-xs cursor-pointer transition"
-        >
-          <RefreshCw size={15} className={checkingUpdates ? 'animate-spin' : ''} />
-          {checkingUpdates ? 'Sprawdzanie aktualizacji...' : 'Sprawdź aktualizacje'}
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <label
+            title="Domyślnie przetargi, których termin minął ponad 24h temu, są pomijane w zbiorczym sprawdzaniu"
+            className="inline-flex items-center gap-2 px-3 py-2 bg-white border border-blue-300 rounded-xl text-xs font-bold text-black cursor-pointer select-none hover:bg-blue-50 transition"
+          >
+            <input
+              type="checkbox"
+              checked={includeExpired}
+              onChange={(e) => setIncludeExpired(e.target.checked)}
+              className="w-4 h-4 accent-blue-600 cursor-pointer"
+            />
+            <span>Uwzględnij po terminie</span>
+          </label>
+
+          <button
+            type="button"
+            disabled={checkingUpdates || checkingSingleId !== null || items.length === 0}
+            onClick={handleCheckUpdates}
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-extrabold rounded-xl text-xs shadow-xs cursor-pointer transition"
+          >
+            <RefreshCw size={15} className={checkingUpdates ? 'animate-spin' : ''} />
+            {checkingUpdates ? 'Sprawdzanie aktualizacji...' : 'Sprawdź aktualizacje'}
+          </button>
+        </div>
       </div>
 
       <ObservedCheckResultBanner
@@ -447,6 +490,9 @@ export default function ObservedView() {
               onDeleteUpdate={handleDeleteUpdate}
               onUnobserve={handleUnobserve}
               onDeleteTender={handleDeleteTender}
+              checkingSingleId={checkingSingleId}
+              checkingAll={checkingUpdates}
+              onCheckSingleTender={handleCheckSingleTender}
             />
           ))}
         </div>

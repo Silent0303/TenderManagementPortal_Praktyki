@@ -2,8 +2,12 @@ package com.przetargi.java_backend.service;
 
 import com.przetargi.java_backend.entity.FetchRun;
 import com.przetargi.java_backend.entity.SmtpAccount;
+import com.przetargi.java_backend.entity.User;
+import com.przetargi.java_backend.entity.enums.ResourceAction;
+import com.przetargi.java_backend.entity.enums.ResourceType;
 import com.przetargi.java_backend.repository.FetchRunRepository;
 import com.przetargi.java_backend.repository.SmtpAccountRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.json.JsonParserFactory;
 import org.springframework.stereotype.Service;
@@ -23,22 +27,37 @@ public class ReportEmailService {
     private final SmtpAccountRepository smtpAccountRepository;
     private final FetchRunRepository fetchRunRepository;
     private final ReportExportService reportExportService;
+    private final CurrentUserService currentUserService;
+    private final PermissionService permissionService;
     private final HttpClient httpClient;
 
     @Value("${SCRAPER_SERVICE_URL:http://ingestion-worker:8000}")
     private String scraperServiceUrl;
+
+    @Autowired
+    public ReportEmailService(
+            SmtpAccountRepository smtpAccountRepository,
+            FetchRunRepository fetchRunRepository,
+            ReportExportService reportExportService,
+            CurrentUserService currentUserService,
+            PermissionService permissionService
+    ) {
+        this.smtpAccountRepository = smtpAccountRepository;
+        this.fetchRunRepository = fetchRunRepository;
+        this.reportExportService = reportExportService;
+        this.currentUserService = currentUserService;
+        this.permissionService = permissionService;
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(15))
+                .build();
+    }
 
     public ReportEmailService(
             SmtpAccountRepository smtpAccountRepository,
             FetchRunRepository fetchRunRepository,
             ReportExportService reportExportService
     ) {
-        this.smtpAccountRepository = smtpAccountRepository;
-        this.fetchRunRepository = fetchRunRepository;
-        this.reportExportService = reportExportService;
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(15))
-                .build();
+        this(smtpAccountRepository, fetchRunRepository, reportExportService, null, null);
     }
 
     public TenderExecutionService.EmailDispatchResult sendRunsToEmails(
@@ -49,6 +68,11 @@ public class ReportEmailService {
     ) throws Exception {
         if (smtpAccountId == null) {
             throw new IllegalArgumentException("Nie wybrano konta SMTP.");
+        }
+        if (currentUserService != null && permissionService != null && currentUserService.getCurrentUsername().isPresent()) {
+            User currentUser = currentUserService.requireCurrentUser();
+            permissionService.requireAction(currentUser, ResourceType.SMTP_ACCOUNT, ResourceAction.USE);
+            permissionService.requireResourceAccess(currentUser, ResourceType.SMTP_ACCOUNT, smtpAccountId);
         }
         SmtpAccount smtpAccount = smtpAccountRepository.findById(smtpAccountId)
                 .orElseThrow(() -> new IllegalArgumentException("Nie znaleziono wybranego konta SMTP."));

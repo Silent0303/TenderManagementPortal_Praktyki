@@ -18,12 +18,20 @@ import {
   getKeywordCategories,
   updateKeywordCategory,
 } from '../services/keywordsApi';
-import { RESOURCE_TYPES, removeResourceAccess } from '../rolesStore';
+import { RESOURCE_TYPES, loadMyPermissions } from '../rolesStore';
+import { useUserPermissions } from '../hooks/useAccessibleResources';
+import { getResourceGrantSummaries } from '../services/rolesApi';
 import { useSort } from '../hooks/useSort';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
 export default function KeywordsView() {
+  const { isAdmin, hasAction } = useUserPermissions();
+  const canCreate = hasAction(RESOURCE_TYPES.KEYWORD, 'create');
+  const canEdit = hasAction(RESOURCE_TYPES.KEYWORD, 'edit');
+  const canDelete = hasAction(RESOURCE_TYPES.KEYWORD, 'delete');
+
   const [categories, setCategories] = useState([]);
+  const [grantSummaries, setGrantSummaries] = useState({});
   const [name, setName] = useState('');
   const [keywordsInput, setKeywordsInput] = useState('');
   const [color, setColor] = useState(DEFAULT_CATEGORY_COLOR);
@@ -39,7 +47,6 @@ export default function KeywordsView() {
   const [accessModalCategory, setAccessModalCategory] = useState(null);
   const [colorModalCategory, setColorModalCategory] = useState(null);
   const [savingColor, setSavingColor] = useState(false);
-  const [, setAccessTick] = useState(0);
 
   const { confirmDialog, openConfirm, closeConfirm } = useConfirmDialog();
   const { toggleSort, sortedItems: sortedCategories } = useSort(categories, {
@@ -49,18 +56,28 @@ export default function KeywordsView() {
 
   const fetchCategories = useCallback(async () => {
     try {
-      const data = await getKeywordCategories();
+      const [data, summaries] = await Promise.all([
+        getKeywordCategories(),
+        isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.KEYWORD).catch(() => ({})) : Promise.resolve({}),
+      ]);
       setCategories(data);
+      setGrantSummaries(summaries || {});
     } catch (err) {
       console.error('Błąd pobierania kategorii słów kluczowych:', err);
     }
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     let cancelled = false;
-    getKeywordCategories()
-      .then((data) => {
-        if (!cancelled) setCategories(data);
+    Promise.all([
+      getKeywordCategories(),
+      isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.KEYWORD).catch(() => ({})) : Promise.resolve({}),
+    ])
+      .then(([data, summaries]) => {
+        if (!cancelled) {
+          setCategories(data);
+          setGrantSummaries(summaries || {});
+        }
       })
       .catch((err) => {
         console.error('Błąd pobierania kategorii słów kluczowych:', err);
@@ -68,7 +85,7 @@ export default function KeywordsView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -104,7 +121,7 @@ export default function KeywordsView() {
       setKeywordsInput('');
       setColor(DEFAULT_CATEGORY_COLOR);
       setLightText(false);
-      fetchCategories();
+      await Promise.all([fetchCategories(), loadMyPermissions().catch(() => null)]);
     } catch (err) {
       console.error('Błąd tworzenia kategorii:', err);
     }
@@ -299,7 +316,6 @@ export default function KeywordsView() {
       message: `Czy na pewno chcesz usunąć kategorię "${cat.name}" wraz ze wszystkimi jej słowami?`,
       onConfirm: async () => {
         await deleteKeywordCategory(cat.id);
-        removeResourceAccess(RESOURCE_TYPES.KEYWORD, cat.id);
         if (selectedKeyword?.catId === cat.id) setSelectedKeyword(null);
         fetchCategories();
       },
@@ -327,9 +343,9 @@ export default function KeywordsView() {
         resourceTypeLabel="Kategoria słów kluczowych"
         resourceId={accessModalCategory?.id}
         resourceName={accessModalCategory?.name}
-        usageHint="Wybierz, które role mogą korzystać z tej kategorii słów kluczowych w Wyszukiwarce oraz w profilach Automatyzacji."
+        usageHint="Wybierz, które role, grupy lub użytkownicy mogą korzystać z tej kategorii słów kluczowych w Wyszukiwarce oraz w profilach Automatyzacji."
         onClose={() => setAccessModalCategory(null)}
-        onSaved={() => setAccessTick((t) => t + 1)}
+        onSaved={() => fetchCategories()}
       />
 
       <KeywordColorModal
@@ -349,30 +365,34 @@ export default function KeywordsView() {
         </div>
       </div>
 
-      <KeywordCategoryForm
-        name={name}
-        onNameChange={setName}
-        keywordsInput={keywordsInput}
-        onKeywordsInputChange={setKeywordsInput}
-        color={color}
-        onColorChange={setColor}
-        lightText={lightText}
-        onLightTextChange={setLightText}
-        onSubmit={handleCreateCategory}
-      />
+      {canCreate && (
+        <KeywordCategoryForm
+          name={name}
+          onNameChange={setName}
+          keywordsInput={keywordsInput}
+          onKeywordsInputChange={setKeywordsInput}
+          color={color}
+          onColorChange={setColor}
+          lightText={lightText}
+          onLightTextChange={setLightText}
+          onSubmit={handleCreateCategory}
+        />
+      )}
 
-      <KeywordConfigPanel
-        selectedKeyword={selectedKeyword}
-        onWordChange={handleSelectedWordChange}
-        onScoreChange={(score) => setSelectedKeyword((prev) => ({ ...prev, score }))}
-        onToggleWildcard={handleToggleWildcard}
-        onToggleExcluded={(isExcluded) =>
-          setSelectedKeyword((prev) => ({ ...prev, isExcluded }))
-        }
-        onSave={handleSaveSelectedKeyword}
-        onDelete={confirmRemoveSingleKeyword}
-        onClose={() => setSelectedKeyword(null)}
-      />
+      {canEdit && (
+        <KeywordConfigPanel
+          selectedKeyword={selectedKeyword}
+          onWordChange={handleSelectedWordChange}
+          onScoreChange={(score) => setSelectedKeyword((prev) => ({ ...prev, score }))}
+          onToggleWildcard={handleToggleWildcard}
+          onToggleExcluded={(isExcluded) =>
+            setSelectedKeyword((prev) => ({ ...prev, isExcluded }))
+          }
+          onSave={handleSaveSelectedKeyword}
+          onDelete={confirmRemoveSingleKeyword}
+          onClose={() => setSelectedKeyword(null)}
+        />
+      )}
 
       <KeywordCategoriesTable
         categories={sortedCategories}
@@ -400,14 +420,21 @@ export default function KeywordsView() {
           setOpenBulkMenuCatId((prev) => (prev === catId ? null : catId))
         }
         onBulkUpdate={handleBulkUpdateCategoryKeywords}
-        onOpenAccess={(cat) => {
-          setOpenBulkMenuCatId(null);
-          setAccessModalCategory(cat);
-        }}
-        onOpenColor={(cat) => setColorModalCategory(cat)}
-        onSelectKeyword={handleSelectKeyword}
+        onOpenAccess={
+          isAdmin
+            ? (cat) => {
+                setOpenBulkMenuCatId(null);
+                setAccessModalCategory(cat);
+              }
+            : null
+        }
+        onOpenColor={canEdit ? (cat) => setColorModalCategory(cat) : null}
+        onSelectKeyword={canEdit ? handleSelectKeyword : null}
         onConfirmDeleteCategory={confirmDeleteCategory}
         onToggleSort={toggleSort}
+        grantSummaries={grantSummaries}
+        canEdit={canEdit}
+        canDelete={canDelete}
       />
     </div>
   );

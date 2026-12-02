@@ -89,6 +89,29 @@ public class AutomationSchedulerService {
         }
     }
 
+    /**
+     * Cykliczne, zdeduplikowane sprawdzanie aktualizacji dla wszystkich aktywnych
+     * obserwowanych przetargów (pomija wygasłe >24h po terminie składania ofert).
+     */
+    @Scheduled(
+            fixedDelayString = "${app.observed-updates.check-interval-ms:3600000}",
+            initialDelayString = "${app.observed-updates.initial-delay-ms:180000}"
+    )
+    public void checkObservedTendersScheduled() {
+        try {
+            TenderExecutionService.ObservedCheckSummary summary = executionService.checkUpdatesForObservedTenders(false);
+            if (summary.observedTendersCount() > 0 || summary.skippedExpiredCount() > 0) {
+                log.info("Scheduled observed tenders check finished: checkedEndpoints={}, checkedTenders={}, skippedExpired={}, updatesFound={}",
+                        summary.checkedEndpoints(),
+                        summary.observedTendersCount(),
+                        summary.skippedExpiredCount(),
+                        summary.updatesFound());
+            }
+        } catch (Exception e) {
+            log.warn("Scheduled observed tenders update check failed: {}", e.getMessage());
+        }
+    }
+
     public boolean matchesScheduleExpression(String rawExpr, String nowHm, int todayDow) {
         if (rawExpr == null || rawExpr.isBlank()) return false;
         for (String token : rawExpr.split(",")) {

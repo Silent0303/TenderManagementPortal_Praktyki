@@ -67,6 +67,10 @@ public class AiConfigService {
             validateRequired(req.apiKey(), "Klucz API jest wymagany.");
         }
 
+        if (req.monthlyTokenLimit() != null && req.monthlyTokenLimit() < 0) {
+            throw new IllegalArgumentException("Miesięczny limit tokenów dla klucza AI nie może być ujemny.");
+        }
+
         if (Boolean.TRUE.equals(req.isDefault())) {
             clearDefaultFlag();
         }
@@ -79,6 +83,7 @@ public class AiConfigService {
         entity.setDefaultModel(trimOrNull(req.defaultModel()));
         entity.setActive(req.active() == null || req.active());
         entity.setDefault(Boolean.TRUE.equals(req.isDefault()));
+        entity.setMonthlyTokenLimit(req.monthlyTokenLimit());
 
         return toDto(repository.save(entity));
     }
@@ -91,6 +96,10 @@ public class AiConfigService {
         validateRequired(req.name(), "Nazwa konfiguracji jest wymagana.");
         String provider = normalizeAndValidateProvider(req.provider());
         String normalizedBaseUrl = validateAndNormalizeCustomBaseUrl(provider, req.baseUrl());
+
+        if (req.monthlyTokenLimit() != null && req.monthlyTokenLimit() < 0) {
+            throw new IllegalArgumentException("Miesięczny limit tokenów dla klucza AI nie może być ujemny.");
+        }
 
         if (Boolean.TRUE.equals(req.isDefault()) && !entity.isDefault()) {
             clearDefaultFlag();
@@ -112,6 +121,7 @@ public class AiConfigService {
         if (req.isDefault() != null) {
             entity.setDefault(req.isDefault());
         }
+        entity.setMonthlyTokenLimit(req.monthlyTokenLimit());
 
         return toDto(repository.save(entity));
     }
@@ -343,6 +353,7 @@ public class AiConfigService {
                 e.getDefaultModel(),
                 e.isActive(),
                 e.isDefault(),
+                e.getMonthlyTokenLimit(),
                 e.getCreatedAt(),
                 e.getUpdatedAt()
         );

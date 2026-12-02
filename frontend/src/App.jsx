@@ -8,6 +8,7 @@ import TendersView from './components/TendersView';
 import ObservedView from './components/ObservedView';
 import SharedInboxView from './components/SharedInboxView';
 import AnalyticsView from './components/AnalyticsView';
+import AiAnalysisView from './components/AiAnalysisView';
 import EndpointsView from './components/EndpointsView';
 import KeywordsView from './components/KeywordsView';
 import SmtpView from './components/SmtpView';
@@ -34,8 +35,14 @@ import {
   Building2,
   LogOut,
   Database,
+  Sparkles,
 } from 'lucide-react';
-import { getEffectiveUserRole, getRolePermissions } from './rolesStore';
+import {
+  RESOURCE_TYPES,
+  clearPermissionsStore,
+  loadMyPermissions,
+} from './rolesStore';
+import { useUserPermissions } from './hooks/useAccessibleResources';
 
 export default function App() {
   const [auth, setAuth] = useState(() => {
@@ -58,8 +65,8 @@ export default function App() {
   const [reportsBadge, setReportsBadge] = useState({ totalCount: 0, unreadCount: 0 });
   const [backupModalOpen, setBackupModalOpen] = useState(false);
   const [viewRefreshKey, setViewRefreshKey] = useState(0);
-  const [, setTick] = useState(0);
   const { isDark, toggleTheme } = useTheme();
+  const { isAdmin, appRoleName, canViewTab } = useUserPermissions();
 
   const handleSelectTab = (tabId) => {
     setActiveTab(tabId);
@@ -71,6 +78,7 @@ export default function App() {
     localStorage.removeItem('username');
     localStorage.removeItem('role');
     localStorage.removeItem('activeTab');
+    clearPermissionsStore();
     setActiveTab('search');
     setObservedBadge({ observedCount: 0, unreadCount: 0 });
     setSharedBadge({ totalCount: 0, unreadCount: 0 });
@@ -81,12 +89,14 @@ export default function App() {
 
   const handleLoginSuccess = (data) => {
     localStorage.removeItem('activeTab');
+    clearPermissionsStore();
     setActiveTab('search');
     setObservedBadge({ observedCount: 0, unreadCount: 0 });
     setSharedBadge({ totalCount: 0, unreadCount: 0 });
     setReportsBadge({ totalCount: 0, unreadCount: 0 });
     setViewRefreshKey((k) => k + 1);
     setAuth(data);
+    loadMyPermissions().catch(() => null);
   };
 
   const fetchObservedBadge = async () => {
@@ -129,9 +139,9 @@ export default function App() {
   };
 
   useEffect(() => {
-    const handleUpdate = () => setTick((t) => t + 1);
     const handleForceLogout = () => {
       localStorage.removeItem('activeTab');
+      clearPermissionsStore();
       setActiveTab('search');
       setObservedBadge({ observedCount: 0, unreadCount: 0 });
       setSharedBadge({ totalCount: 0, unreadCount: 0 });
@@ -143,14 +153,12 @@ export default function App() {
     const handleSharedUpdated = () => fetchSharedBadge();
     const handleReportsUpdated = () => fetchReportsBadge();
 
-    window.addEventListener('rolesUpdated', handleUpdate);
     window.addEventListener('authForceLogout', handleForceLogout);
     window.addEventListener('authInvalid', handleForceLogout);
     window.addEventListener('observedUpdated', handleObservedUpdated);
     window.addEventListener('sharedUpdated', handleSharedUpdated);
     window.addEventListener('reportsUpdated', handleReportsUpdated);
     return () => {
-      window.removeEventListener('rolesUpdated', handleUpdate);
       window.removeEventListener('authForceLogout', handleForceLogout);
       window.removeEventListener('authInvalid', handleForceLogout);
       window.removeEventListener('observedUpdated', handleObservedUpdated);
@@ -164,8 +172,7 @@ export default function App() {
     if (!token) {
       return;
     }
-    api
-      .get('/search/sources')
+    loadMyPermissions()
       .then(() => {
         setCheckingSession(false);
         fetchObservedBadge();
@@ -228,9 +235,10 @@ export default function App() {
     return <LoginView onLoginSuccess={handleLoginSuccess} />;
   }
 
-  const effectiveRole = getEffectiveUserRole(auth.username, auth.role);
-  const permissions = getRolePermissions(effectiveRole);
-  const isAdmin = effectiveRole === 'ROLE_ADMIN';
+  const canViewEndpoints = canViewTab(RESOURCE_TYPES.ENDPOINT);
+  const canViewKeywords = canViewTab(RESOURCE_TYPES.KEYWORD);
+  const canViewSmtp = canViewTab(RESOURCE_TYPES.SMTP);
+  const canViewAi = canViewTab(RESOURCE_TYPES.AI);
 
   const alwaysAvailableItems = [
     { id: 'search', label: 'Wyszukiwarka', icon: Search },
@@ -240,16 +248,17 @@ export default function App() {
     { id: 'observed', label: 'Obserwowane', icon: BookmarkCheck },
     { id: 'shared', label: 'Przesłane', icon: Inbox },
     { id: 'analytics', label: 'Statystyki', icon: BarChart3 },
+    { id: 'ai-analysis', label: 'Analiza AI', icon: Sparkles },
   ];
 
   const rolePanelItems = [
-    { id: 'endpoints', label: 'Endpointy', icon: Globe, perm: 'ENDPOINTS' },
-    { id: 'keywords', label: 'Keywordsy', icon: KeyRound, perm: 'KEYWORDS' },
-    { id: 'smtp', label: 'SMTP', icon: Mail, perm: 'SMTP' },
-    { id: 'ai', label: 'Integracje AI', icon: Bot, perm: 'ai' },
-    { id: 'groups', label: 'Grupy', icon: Building2, perm: 'groups' },
-    { id: 'users', label: 'Użytkownicy', icon: Users, perm: 'USERS' },
-  ].filter((item) => permissions.includes(item.perm));
+    { id: 'endpoints', label: 'Endpointy', icon: Globe, visible: canViewEndpoints },
+    { id: 'keywords', label: 'Keywordsy', icon: KeyRound, visible: canViewKeywords },
+    { id: 'smtp', label: 'SMTP', icon: Mail, visible: canViewSmtp },
+    { id: 'ai', label: 'Integracje AI', icon: Bot, visible: canViewAi },
+    { id: 'groups', label: 'Grupy', icon: Building2, visible: isAdmin },
+    { id: 'users', label: 'Użytkownicy', icon: Users, visible: isAdmin },
+  ].filter((item) => item.visible);
 
   return (
     <div className="min-h-screen flex bg-slate-50 text-black">
@@ -380,8 +389,8 @@ export default function App() {
 
             {rolePanelItems.length > 0 && (
               <div className="pt-4 mt-4 border-t-2 border-blue-100 space-y-2">
-                <div className="px-4 py-1 text-xs font-extrabold uppercase tracking-wider text-blue-700">
-                  Panel Roli: {effectiveRole.replace(/^ROLE_/, '')}
+                <div className="px-4 py-1 text-xs font-extrabold uppercase tracking-wider text-blue-700 truncate">
+                  Panel Roli: {appRoleName}
                 </div>
                 {rolePanelItems.map((item) => {
                   const Icon = item.icon;
@@ -436,12 +445,13 @@ export default function App() {
         {activeTab === 'observed' && <ObservedView />}
         {activeTab === 'shared' && <SharedInboxView />}
         {activeTab === 'analytics' && <AnalyticsView />}
-        {activeTab === 'endpoints' && permissions.includes('ENDPOINTS') && <EndpointsView />}
-        {activeTab === 'keywords' && permissions.includes('KEYWORDS') && <KeywordsView />}
-        {activeTab === 'smtp' && permissions.includes('SMTP') && <SmtpView />}
-        {activeTab === 'ai' && permissions.includes('ai') && <AiConfigView />}
-        {activeTab === 'groups' && permissions.includes('groups') && <GroupsView />}
-        {activeTab === 'users' && permissions.includes('USERS') && <UsersView />}
+        {activeTab === 'ai-analysis' && <AiAnalysisView />}
+        {activeTab === 'endpoints' && canViewEndpoints && <EndpointsView />}
+        {activeTab === 'keywords' && canViewKeywords && <KeywordsView />}
+        {activeTab === 'smtp' && canViewSmtp && <SmtpView />}
+        {activeTab === 'ai' && canViewAi && <AiConfigView />}
+        {activeTab === 'groups' && isAdmin && <GroupsView />}
+        {activeTab === 'users' && isAdmin && <UsersView />}
       </main>
     </div>
   );

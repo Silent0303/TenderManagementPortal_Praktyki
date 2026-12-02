@@ -32,6 +32,9 @@ public class User {
     @Column(nullable = false, length = 50)
     private Role role;
 
+    @Column(name = "app_role_id")
+    private Long appRoleId;
+
     @Column(name = "is_active", nullable = false)
     private Boolean isActive;
 
@@ -42,6 +45,12 @@ public class User {
     @Builder.Default
     @Column(name = "notify_shared_reports", nullable = false)
     private Boolean notifySharedReports = true;
+
+    @Column(name = "ai_daily_analysis_limit")
+    private Integer aiDailyAnalysisLimit;
+
+    @Column(name = "ai_monthly_token_limit")
+    private Long aiMonthlyTokenLimit;
 
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;

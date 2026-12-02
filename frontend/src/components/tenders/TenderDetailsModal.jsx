@@ -149,13 +149,17 @@ export default function TenderDetailsModal({
         </div>
 
         <div className="flex items-center justify-between pt-3 border-t border-blue-100">
-          <button
-            type="button"
-            onClick={(e) => onConfirmDelete(e, tender)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-red-400 hover:bg-red-500 border-2 border-red-800 text-black font-extrabold rounded-xl text-xs cursor-pointer"
-          >
-            <Trash2 size={15} /> Usuń ten przetarg
-          </button>
+          {onConfirmDelete ? (
+            <button
+              type="button"
+              onClick={(e) => onConfirmDelete(e, tender)}
+              className="flex items-center gap-1.5 px-4 py-2 bg-red-400 hover:bg-red-500 border-2 border-red-800 text-black font-extrabold rounded-xl text-xs cursor-pointer"
+            >
+              <Trash2 size={15} /> Usuń ten przetarg
+            </button>
+          ) : (
+            <span />
+          )}
 
           <button
             type="button"

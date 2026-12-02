@@ -172,8 +172,20 @@ public class TenderService {
     }
 
     public TenderExecutionService.ObservedCheckSummary checkObservedUpdates() {
+        return checkObservedUpdates(false);
+    }
+
+    public TenderExecutionService.ObservedCheckSummary checkObservedUpdates(boolean includeExpired) {
         Long userId = currentUserService.requireCurrentUser().getId();
-        return observedUpdateService.checkUpdatesForUser(userId);
+        return observedUpdateService.checkUpdatesForUser(userId, includeExpired);
+    }
+
+    public TenderExecutionService.ObservedCheckSummary checkSingleObservedTenderUpdate(Long tenderId) {
+        Long userId = currentUserService.requireCurrentUser().getId();
+        if (userTenderRepository.findByUserIdAndTenderId(userId, tenderId).isEmpty()) {
+            throw new AccessDeniedException("Brak dostępu do tego przetargu.");
+        }
+        return observedUpdateService.checkUpdatesForSingleTender(tenderId);
     }
 
     @Transactional

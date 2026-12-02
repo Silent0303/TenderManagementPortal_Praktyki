@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Link2, Sparkles, Code2, Table2, X, HelpCircle } from 'lucide-react';
+import { Plus, Link2, RefreshCw, Sparkles, Code2, Table2, X, HelpCircle } from 'lucide-react';
 import {
   EMPTY_ENDPOINT,
   SCRAPER_PRESETS,
@@ -80,6 +80,7 @@ export default function EndpointCreateForm({ onCreate }) {
       url: newEndpoint.url.trim(),
       payload: finalPayload,
       linkTemplate: newEndpoint.linkTemplate.trim() || null,
+      detailUrlTemplate: newEndpoint.detailUrlTemplate.trim() || null,
     });
 
     if (ok) {
@@ -150,19 +151,42 @@ export default function EndpointCreateForm({ onCreate }) {
         </div>
       </div>
 
-      {/* Szablon linku */}
-      <div className="p-3 bg-emerald-50/70 border border-emerald-300 rounded-xl space-y-1">
-        <label className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase text-emerald-950">
-          <Link2 size={13} />
-          Szablon linku do przetargu (opcjonalny — np. {'{objectId}'}, {'{tenderId}'}, {'{id}'})
-        </label>
-        <input
-          type="text"
-          value={newEndpoint.linkTemplate}
-          onChange={(e) => setNewEndpoint({ ...newEndpoint, linkTemplate: e.target.value })}
-          placeholder="np. https://ezamowienia.gov.pl/mo-client-board/bzp/notice-details/id/{objectId}"
-          className="w-full px-3 py-1.5 border border-emerald-400 rounded-lg bg-white text-black font-mono text-xs"
-        />
+      {/* Szablon linku i URL sprawdzania aktualizacji po ID */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <div className="p-3 bg-emerald-50/70 border border-emerald-300 rounded-xl space-y-1">
+          <label className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase text-emerald-950">
+            <Link2 size={13} />
+            Szablon linku do przetargu (opcjonalny — np. {'{objectId}'}, {'{tenderId}'}, {'{id}'})
+          </label>
+          <input
+            type="text"
+            value={newEndpoint.linkTemplate}
+            onChange={(e) => setNewEndpoint({ ...newEndpoint, linkTemplate: e.target.value })}
+            placeholder="np. https://ezamowienia.gov.pl/mo-client-board/bzp/notice-details/id/{objectId}"
+            className="w-full px-3 py-1.5 border border-emerald-400 rounded-lg bg-white text-black font-mono text-xs"
+          />
+        </div>
+
+        <div className="p-3 bg-indigo-50/70 border border-indigo-300 rounded-xl space-y-1">
+          <label className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase text-indigo-950">
+            <RefreshCw size={13} />
+            URL sprawdzania aktualizacji (po ID) — opcjonalny
+          </label>
+          <input
+            type="text"
+            value={newEndpoint.detailUrlTemplate}
+            onChange={(e) => setNewEndpoint({ ...newEndpoint, detailUrlTemplate: e.target.value })}
+            placeholder="np. https://ezamowienia.gov.pl/mo-board/api/v1/notice?TenderId={externalId}"
+            className="w-full px-3 py-1.5 border border-indigo-400 rounded-lg bg-white text-black font-mono text-xs"
+          />
+          <p className="text-[11px] font-medium text-indigo-950/80">
+            Bezpośrednie odpytywanie obserwowanych przetargów z pominięciem okna czasowego (np. 48h). Placeholdery:{' '}
+            <code className="font-mono font-bold">{'{externalId}'}</code>,{' '}
+            <code className="font-mono font-bold">{'{id}'}</code>,{' '}
+            <code className="font-mono font-bold">{'{tenderId}'}</code>,{' '}
+            <code className="font-mono font-bold">{'{objectId}'}</code>.
+          </p>
+        </div>
       </div>
 
       {newEndpoint.httpMethod === 'GET' && (

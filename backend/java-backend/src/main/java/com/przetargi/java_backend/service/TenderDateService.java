@@ -71,6 +71,28 @@ public class TenderDateService {
      * {TODAY_COMPACT}, {TODAY-7D_COMPACT}, {TODAY_START}, {TODAY_END}, {TODAY-1D_START}, {NOW_ISO}
      */
     public String resolveDynamicTokens(String raw) {
+        return resolveDynamicTokensInternal(raw, null);
+    }
+
+    /**
+     * Podmienia dynamiczne zmienne daty, rozszerzając dolne granice okna czasowego
+     * (np. {YESTERDAY}, {TODAY-2D_START}, {TODAY_START}) wstecz do {@code windowStartDate}
+     * (przyciętej maksymalnie do 30 dni wstecz), pozostawiając górne granice ({TODAY}, {TODAY_END}, {NOW_ISO}) bez zmian.
+     */
+    public String resolveDynamicTokensForWindow(String raw, LocalDate windowStartDate) {
+        if (windowStartDate == null) {
+            return resolveDynamicTokens(raw);
+        }
+        LocalDate today = nowPolandZoned().toLocalDate();
+        LocalDate minAllowed = today.minusDays(30);
+        LocalDate clamped = windowStartDate.isBefore(minAllowed) ? minAllowed : windowStartDate;
+        if (clamped.isAfter(today)) {
+            clamped = today;
+        }
+        return resolveDynamicTokensInternal(raw, clamped);
+    }
+
+    private String resolveDynamicTokensInternal(String raw, LocalDate expandedWindowStart) {
         if (raw == null || raw.isBlank() || !raw.contains("{")) {
             return raw;
         }
@@ -95,6 +117,15 @@ public class TenderDateService {
                 date = "-".equals(sign) ? date.minusDays(offset) : date.plusDays(offset);
             }
 
+            if (expandedWindowStart != null) {
+                boolean isLowerBoundToken = "YESTERDAY".equals(base)
+                        || ("TODAY".equals(base) && "-".equals(sign) && daysStr != null)
+                        || ("TODAY".equals(base) && sign == null && "START".equals(format));
+                if (isLowerBoundToken && date.isAfter(expandedWindowStart)) {
+                    date = expandedWindowStart;
+                }
+            }
+
             String replacement;
             if ("NOW".equals(base) || "ISO".equals(format)) {
                 replacement = nowPl.toLocalDateTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss"));
@@ -111,6 +142,13 @@ public class TenderDateService {
         }
         matcher.appendTail(sb);
         return sb.toString();
+    }
+
+    public boolean isExpiredBeyondBuffer(OffsetDateTime deadline, OffsetDateTime now, long bufferHours) {
+        if (deadline == null || now == null) {
+            return false;
+        }
+        return deadline.plusHours(Math.max(0, bufferHours)).isBefore(now);
     }
 
     public OffsetDateTime extractDeadlineFromDescription(String desc) {

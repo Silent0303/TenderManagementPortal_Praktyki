@@ -1,16 +1,23 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import api from '../api';
 import ConfirmModal from './ConfirmModal';
 import ResourceAccessModal from './ResourceAccessModal';
-import { RESOURCE_TYPES, getResourceAccessSummary, removeResourceAccess } from '../rolesStore';
+import { RESOURCE_TYPES, loadMyPermissions } from '../rolesStore';
+import { useUserPermissions } from '../hooks/useAccessibleResources';
+import { getResourceGrantSummaries } from '../services/rolesApi';
 import { Mail, Save, Trash2, Pencil, Plus, ArrowUpDown, Shield } from 'lucide-react';
 
 export default function SmtpView() {
+  const { isAdmin, hasAction } = useUserPermissions();
+  const canCreate = hasAction(RESOURCE_TYPES.SMTP, 'create');
+  const canEdit = hasAction(RESOURCE_TYPES.SMTP, 'edit');
+  const canDelete = hasAction(RESOURCE_TYPES.SMTP, 'delete');
+
   const [smtpAccounts, setSmtpAccounts] = useState([]);
+  const [grantSummaries, setGrantSummaries] = useState({});
   const [editingSmtpId, setEditingSmtpId] = useState(null);
   const [confirmDialog, setConfirmDialog] = useState(null);
   const [accessModalSmtp, setAccessModalSmtp] = useState(null);
-  const [, setAccessTick] = useState(0);
   const [sortConfig, setSortConfig] = useState({ key: 'id', dir: 'asc' });
 
   const [smtpForm, setSmtpForm] = useState({
@@ -21,21 +28,30 @@ export default function SmtpView() {
     smtpPassword: '',
   });
 
-  const fetchSmtpAccounts = async () => {
+  const fetchSmtpAccounts = useCallback(async () => {
     try {
-      const res = await api.get('/automation/smtp-accounts');
+      const [res, summaries] = await Promise.all([
+        api.get('/automation/smtp-accounts'),
+        isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.SMTP).catch(() => ({})) : Promise.resolve({}),
+      ]);
       setSmtpAccounts(res.data || []);
+      setGrantSummaries(summaries || {});
     } catch (err) {
       console.error('Błąd pobierania kont SMTP:', err);
     }
-  };
+  }, [isAdmin]);
 
   useEffect(() => {
     let cancelled = false;
-    api
-      .get('/automation/smtp-accounts')
-      .then((res) => {
-        if (!cancelled) setSmtpAccounts(res.data || []);
+    Promise.all([
+      api.get('/automation/smtp-accounts'),
+      isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.SMTP).catch(() => ({})) : Promise.resolve({}),
+    ])
+      .then(([res, summaries]) => {
+        if (!cancelled) {
+          setSmtpAccounts(res.data || []);
+          setGrantSummaries(summaries || {});
+        }
       })
       .catch((err) => {
         console.error('Błąd pobierania kont SMTP:', err);
@@ -43,7 +59,7 @@ export default function SmtpView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAdmin]);
 
   const resetSmtpForm = () => {
     setEditingSmtpId(null);
@@ -90,6 +106,7 @@ export default function SmtpView() {
         await api.put(`/automation/smtp-accounts/${editingSmtpId}`, payload);
       } else {
         await api.post('/automation/smtp-accounts', payload);
+        await loadMyPermissions().catch(() => null);
       }
       resetSmtpForm();
       fetchSmtpAccounts();
@@ -105,7 +122,6 @@ export default function SmtpView() {
       onConfirm: async () => {
         try {
           await api.delete(`/automation/smtp-accounts/${acc.id}`);
-          removeResourceAccess(RESOURCE_TYPES.SMTP, acc.id);
           if (editingSmtpId === acc.id) resetSmtpForm();
           fetchSmtpAccounts();
         } finally {
@@ -158,9 +174,9 @@ export default function SmtpView() {
         resourceTypeLabel="Konto SMTP"
         resourceId={accessModalSmtp?.id}
         resourceName={accessModalSmtp?.name}
-        usageHint="Wybierz, które role mogą korzystać z tego konta SMTP w profilach Automatyzacji oraz podczas ręcznej wysyłki raportów Excel."
+        usageHint="Wybierz, które role, grupy lub użytkownicy mogą korzystać z tego konta SMTP w profilach Automatyzacji oraz podczas ręcznej wysyłki raportów Excel."
         onClose={() => setAccessModalSmtp(null)}
-        onSaved={() => setAccessTick((t) => t + 1)}
+        onSaved={() => fetchSmtpAccounts()}
       />
 
       <div className="flex items-center gap-2.5">
@@ -175,6 +191,7 @@ export default function SmtpView() {
         </div>
       </div>
 
+      {(canCreate || (canEdit && editingSmtpId !== null)) && (
       <form
         onSubmit={handleSaveSmtpAccount}
         className="bg-white p-5 rounded-xl border border-blue-200 grid grid-cols-1 md:grid-cols-6 gap-3 items-end shadow-xs"
@@ -252,6 +269,7 @@ export default function SmtpView() {
           )}
         </div>
       </form>
+      )}
 
       <div className="bg-white rounded-xl border border-blue-200 overflow-hidden shadow-xs">
         <table className="w-full text-left border-collapse text-sm">
@@ -309,7 +327,8 @@ export default function SmtpView() {
               </tr>
             ) : (
               sortedAccounts.map((acc) => {
-                const accessSummary = getResourceAccessSummary(RESOURCE_TYPES.SMTP, acc.id);
+                const grantSummary = grantSummaries[acc.id] || grantSummaries[String(acc.id)];
+                const grantCount = grantSummary?.totalCount || 0;
                 return (
                 <tr key={acc.id} className="hover:bg-blue-50/40">
                   <td className="p-3.5 font-mono font-bold">#{acc.id}</td>
@@ -319,35 +338,39 @@ export default function SmtpView() {
                   <td className="p-3.5 font-mono text-xs">{acc.smtpUsername || acc.username}</td>
                   <td className="p-3.5 text-right whitespace-nowrap">
                     <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setAccessModalSmtp(acc)}
-                        title="Ustaw, które role mają dostęp do tego konta SMTP"
-                        className={`flex items-center gap-1 px-3 py-1.5 border rounded-lg font-bold text-xs cursor-pointer transition ${
-                          accessSummary.isRestricted
-                            ? 'bg-amber-100 hover:bg-amber-200 border-amber-600 text-black'
-                            : 'bg-white border-blue-400 hover:bg-blue-50 text-black'
-                        }`}
-                      >
-                        <Shield size={14} />
-                        {accessSummary.isRestricted
-                          ? `Dostęp (${accessSummary.allowedCount}/${accessSummary.totalRoles})`
-                          : 'Dostęp'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleEditSmtp(acc)}
-                        className="flex items-center gap-1 px-3 py-1.5 bg-white border border-blue-400 hover:bg-blue-50 text-black rounded-lg font-bold text-xs cursor-pointer"
-                      >
-                        <Pencil size={14} /> Edytuj
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => confirmDeleteSmtp(acc)}
-                        className="flex items-center gap-1 px-3 py-1.5 bg-white border border-red-400 hover:bg-red-50 text-black rounded-lg font-bold text-xs cursor-pointer"
-                      >
-                        <Trash2 size={14} /> Usuń
-                      </button>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => setAccessModalSmtp(acc)}
+                          title="Ustaw, które role, grupy i użytkownicy mają dostęp do tego konta SMTP"
+                          className={`flex items-center gap-1 px-3 py-1.5 border rounded-lg font-bold text-xs cursor-pointer transition ${
+                            grantCount > 0
+                              ? 'bg-amber-100 hover:bg-amber-200 border-amber-600 text-black'
+                              : 'bg-white border-blue-400 hover:bg-blue-50 text-black'
+                          }`}
+                        >
+                          <Shield size={14} />
+                          {grantCount > 0 ? `Dostęp (${grantCount})` : 'Dostęp'}
+                        </button>
+                      )}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => handleEditSmtp(acc)}
+                          className="flex items-center gap-1 px-3 py-1.5 bg-white border border-blue-400 hover:bg-blue-50 text-black rounded-lg font-bold text-xs cursor-pointer"
+                        >
+                          <Pencil size={14} /> Edytuj
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => confirmDeleteSmtp(acc)}
+                          className="flex items-center gap-1 px-3 py-1.5 bg-white border border-red-400 hover:bg-red-50 text-black rounded-lg font-bold text-xs cursor-pointer"
+                        >
+                          <Trash2 size={14} /> Usuń
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

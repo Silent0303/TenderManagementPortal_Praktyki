@@ -10,5 +10,18 @@ public record AiConfigRequest(
         String apiKey,
         String defaultModel,
         Boolean active,
-        Boolean isDefault
-) {}
+        Boolean isDefault,
+        Long monthlyTokenLimit
+) {
+    public AiConfigRequest(
+            String name,
+            String provider,
+            String baseUrl,
+            String apiKey,
+            String defaultModel,
+            Boolean active,
+            Boolean isDefault
+    ) {
+        this(name, provider, baseUrl, apiKey, defaultModel, active, isDefault, null);
+    }
+}

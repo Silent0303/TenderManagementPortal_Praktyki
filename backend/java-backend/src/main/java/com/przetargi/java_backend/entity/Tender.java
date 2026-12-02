@@ -50,6 +50,9 @@ public class Tender {
     @Column(name = "last_updated_at")
     private OffsetDateTime lastUpdatedAt;
 
+    @Column(name = "last_update_checked_at")
+    private OffsetDateTime lastUpdateCheckedAt;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 }

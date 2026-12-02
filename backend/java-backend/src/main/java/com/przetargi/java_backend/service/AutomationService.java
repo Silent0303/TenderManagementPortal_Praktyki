@@ -6,18 +6,24 @@ import com.przetargi.java_backend.dto.FetchRunDto;
 import com.przetargi.java_backend.dto.ReportsBadgeDto;
 import com.przetargi.java_backend.entity.AutomationProfile;
 import com.przetargi.java_backend.entity.FetchRun;
+import com.przetargi.java_backend.entity.KeywordCategory;
 import com.przetargi.java_backend.entity.User;
+import com.przetargi.java_backend.entity.enums.ResourceAction;
+import com.przetargi.java_backend.entity.enums.ResourceType;
 import com.przetargi.java_backend.repository.AutomationProfileRepository;
 import com.przetargi.java_backend.repository.FetchRunRepository;
 import com.przetargi.java_backend.repository.KeywordCategoryRepository;
 import com.przetargi.java_backend.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class AutomationService {
@@ -30,6 +36,33 @@ public class AutomationService {
     private final UserRepository userRepository;
     private final KeywordCategoryRepository keywordCategoryRepository;
     private final CategoryQueryService categoryQueryService;
+    private final KeywordMatchingService keywordMatchingService;
+    private final PermissionService permissionService;
+
+    @Autowired
+    public AutomationService(
+            AutomationProfileRepository profileRepository,
+            FetchRunRepository fetchRunRepository,
+            TenderExecutionService executionService,
+            ReportExportService reportExportService,
+            ReportEmailService reportEmailService,
+            UserRepository userRepository,
+            KeywordCategoryRepository keywordCategoryRepository,
+            CategoryQueryService categoryQueryService,
+            KeywordMatchingService keywordMatchingService,
+            PermissionService permissionService
+    ) {
+        this.profileRepository = profileRepository;
+        this.fetchRunRepository = fetchRunRepository;
+        this.executionService = executionService;
+        this.reportExportService = reportExportService;
+        this.reportEmailService = reportEmailService;
+        this.userRepository = userRepository;
+        this.keywordCategoryRepository = keywordCategoryRepository;
+        this.categoryQueryService = categoryQueryService;
+        this.keywordMatchingService = keywordMatchingService;
+        this.permissionService = permissionService;
+    }
 
     public AutomationService(
             AutomationProfileRepository profileRepository,
@@ -41,14 +74,8 @@ public class AutomationService {
             KeywordCategoryRepository keywordCategoryRepository,
             CategoryQueryService categoryQueryService
     ) {
-        this.profileRepository = profileRepository;
-        this.fetchRunRepository = fetchRunRepository;
-        this.executionService = executionService;
-        this.reportExportService = reportExportService;
-        this.reportEmailService = reportEmailService;
-        this.userRepository = userRepository;
-        this.keywordCategoryRepository = keywordCategoryRepository;
-        this.categoryQueryService = categoryQueryService;
+        this(profileRepository, fetchRunRepository, executionService, reportExportService,
+                reportEmailService, userRepository, keywordCategoryRepository, categoryQueryService, null, null);
     }
 
     @Transactional(readOnly = true)
@@ -61,10 +88,18 @@ public class AutomationService {
 
     @Transactional
     public AutomationProfileDto createProfile(AutomationProfileRequest incoming, String username) {
-        Long userId = requireUserId(username);
+        User user = requireUser(username);
+        Long userId = user.getId();
         if (incoming.name() == null || incoming.name().isBlank()) {
             throw new IllegalArgumentException("Nazwa profilu jest wymagana.");
         }
+        String endpointIdsRaw = incoming.endpointIds() != null ? incoming.endpointIds() : "";
+        String categoryIdsRaw = incoming.categoryIds() != null ? incoming.categoryIds() : "";
+        boolean useQuery = Boolean.TRUE.equals(incoming.useCategoryQuery());
+        String queryText = incoming.categoryQuery() != null ? incoming.categoryQuery().trim() : "";
+
+        validateProfileResourcePermissions(user, endpointIdsRaw, categoryIdsRaw, incoming.matchMode(), incoming.smtpAccountId(), useQuery, queryText);
+
         AutomationProfile p = new AutomationProfile();
         p.setOwnerUserId(userId);
         p.setName(incoming.name().trim());
@@ -76,15 +111,10 @@ public class AutomationService {
         p.setCronDays(incoming.cronDays() != null ? incoming.cronDays() : "1,2,3,4,5");
         p.setSmtpAccountId(incoming.smtpAccountId());
         p.setMatchMode(incoming.matchMode() != null ? incoming.matchMode() : "ANY");
-        p.setEndpointIds(incoming.endpointIds() != null ? incoming.endpointIds() : "");
-        p.setCategoryIds(incoming.categoryIds() != null ? incoming.categoryIds() : "");
+        p.setEndpointIds(endpointIdsRaw);
+        p.setCategoryIds(categoryIdsRaw);
         p.setRecipientEmails(incoming.recipientEmails() != null ? incoming.recipientEmails().trim() : "");
         p.setNotificationsEnabled(incoming.notificationsEnabled() != null ? incoming.notificationsEnabled() : true);
-        boolean useQuery = Boolean.TRUE.equals(incoming.useCategoryQuery());
-        String queryText = incoming.categoryQuery() != null ? incoming.categoryQuery().trim() : "";
-        if (useQuery) {
-            categoryQueryService.parse(queryText, keywordCategoryRepository.findAll());
-        }
         p.setUseCategoryQuery(useQuery);
         p.setCategoryQuery(queryText.isBlank() ? null : queryText);
         p.setAbortOnEndpointError(Boolean.TRUE.equals(incoming.abortOnEndpointError()));
@@ -94,8 +124,22 @@ public class AutomationService {
 
     @Transactional
     public AutomationProfileDto updateProfile(Long id, AutomationProfileRequest incoming, String username) {
-        Long userId = requireUserId(username);
+        User user = requireUser(username);
+        Long userId = user.getId();
         AutomationProfile p = requireOwnedProfile(id, userId);
+
+        String nextEndpointIds = incoming.endpointIds() != null ? incoming.endpointIds() : p.getEndpointIds();
+        String nextCategoryIds = incoming.categoryIds() != null ? incoming.categoryIds() : p.getCategoryIds();
+        String nextMatchMode = incoming.matchMode() != null ? incoming.matchMode() : p.getMatchMode();
+        Long nextSmtpId = incoming.smtpAccountId();
+        boolean nextUseQuery = incoming.useCategoryQuery() != null
+                ? incoming.useCategoryQuery()
+                : Boolean.TRUE.equals(p.getUseCategoryQuery());
+        String nextQueryText = incoming.categoryQuery() != null
+                ? incoming.categoryQuery().trim()
+                : (p.getCategoryQuery() != null ? p.getCategoryQuery() : "");
+
+        validateProfileResourcePermissions(user, nextEndpointIds, nextCategoryIds, nextMatchMode, nextSmtpId, nextUseQuery, nextQueryText);
 
         if (incoming.name() != null && !incoming.name().isBlank()) {
             p.setName(incoming.name().trim());
@@ -115,7 +159,7 @@ public class AutomationService {
         if (incoming.cronDays() != null) {
             p.setCronDays(incoming.cronDays());
         }
-        p.setSmtpAccountId(incoming.smtpAccountId());
+        p.setSmtpAccountId(nextSmtpId);
 
         if (incoming.matchMode() != null) {
             p.setMatchMode(incoming.matchMode());
@@ -133,17 +177,8 @@ public class AutomationService {
             p.setNotificationsEnabled(incoming.notificationsEnabled());
         }
         if (incoming.useCategoryQuery() != null || incoming.categoryQuery() != null) {
-            boolean useQuery = incoming.useCategoryQuery() != null
-                    ? incoming.useCategoryQuery()
-                    : Boolean.TRUE.equals(p.getUseCategoryQuery());
-            String queryText = incoming.categoryQuery() != null
-                    ? incoming.categoryQuery().trim()
-                    : (p.getCategoryQuery() != null ? p.getCategoryQuery() : "");
-            if (useQuery) {
-                categoryQueryService.parse(queryText, keywordCategoryRepository.findAll());
-            }
-            p.setUseCategoryQuery(useQuery);
-            p.setCategoryQuery(queryText.isBlank() ? null : queryText);
+            p.setUseCategoryQuery(nextUseQuery);
+            p.setCategoryQuery(nextQueryText.isBlank() ? null : nextQueryText);
         }
 
         if (incoming.abortOnEndpointError() != null) {
@@ -161,8 +196,17 @@ public class AutomationService {
     }
 
     public TenderExecutionService.ExecutionSummary triggerProfileNow(Long id, String username) {
-        Long userId = requireUserId(username);
-        requireOwnedProfile(id, userId);
+        User user = requireUser(username);
+        AutomationProfile p = requireOwnedProfile(id, user.getId());
+        validateProfileResourcePermissions(
+                user,
+                p.getEndpointIds(),
+                p.getCategoryIds(),
+                p.getMatchMode(),
+                p.getSmtpAccountId(),
+                Boolean.TRUE.equals(p.getUseCategoryQuery()),
+                p.getCategoryQuery() != null ? p.getCategoryQuery() : ""
+        );
         return executionService.executeProfileNow(id, false);
     }
 
@@ -219,9 +263,14 @@ public class AutomationService {
         if (runIds == null || runIds.isEmpty()) {
             throw new IllegalArgumentException("Zaznacz przynajmniej jedno pobranie z listy.");
         }
-        Long userId = requireUserId(username);
+        User user = requireUser(username);
+        Long userId = user.getId();
         for (Long runId : runIds) {
             requireAccessibleRun(runId, userId);
+        }
+        if (permissionService != null && smtpAccountId != null) {
+            permissionService.requireAction(user, ResourceType.SMTP_ACCOUNT, ResourceAction.USE);
+            permissionService.requireResourceAccess(user, ResourceType.SMTP_ACCOUNT, smtpAccountId);
         }
         List<String> emails = reportEmailService.parseEmails(rawEmails);
         if (emails.isEmpty()) {
@@ -233,6 +282,59 @@ public class AutomationService {
                 "Raport przetargow z wybranych pobran",
                 smtpAccountId
         );
+    }
+
+    private void validateProfileResourcePermissions(
+            User user,
+            String endpointIdsRaw,
+            String categoryIdsRaw,
+            String matchMode,
+            Long smtpAccountId,
+            boolean useQuery,
+            String queryText
+    ) {
+        if (permissionService != null && keywordMatchingService != null) {
+            List<Long> epIds = keywordMatchingService.parseIds(endpointIdsRaw);
+            permissionService.requireUseAndAccess(user, ResourceType.ENDPOINT, epIds);
+
+            Map<Long, String> catModes = keywordMatchingService.parseCategoryIdsWithModes(categoryIdsRaw, matchMode);
+            List<Long> catIds = new ArrayList<>(catModes.keySet());
+            if (!catIds.isEmpty()) {
+                permissionService.requireUseAndAccess(user, ResourceType.KEYWORD_CATEGORY, catIds);
+            }
+
+            if (smtpAccountId != null) {
+                permissionService.requireAction(user, ResourceType.SMTP_ACCOUNT, ResourceAction.USE);
+                permissionService.requireResourceAccess(user, ResourceType.SMTP_ACCOUNT, smtpAccountId);
+            }
+        }
+
+        if (useQuery) {
+            if (permissionService != null) {
+                permissionService.requireAction(user, ResourceType.KEYWORD_CATEGORY, ResourceAction.USE);
+            }
+            List<KeywordCategory> allCategories = keywordCategoryRepository.findAll();
+            List<KeywordCategory> allowedCategories = permissionService != null
+                    ? permissionService.filterAccessible(user, ResourceType.KEYWORD_CATEGORY, allCategories, KeywordCategory::getId)
+                    : allCategories;
+            categoryQueryService.parse(queryText, allowedCategories);
+        }
+    }
+
+    private User requireUser(String username) {
+        String effectiveUsername = username;
+        if (effectiveUsername == null || effectiveUsername.isBlank()) {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
+                effectiveUsername = auth.getName();
+            }
+        }
+        if (effectiveUsername == null || effectiveUsername.isBlank()) {
+            throw new AccessDeniedException("Brak uwierzytelnionego użytkownika.");
+        }
+        String lookup = effectiveUsername;
+        return userRepository.findByUsername(lookup)
+                .orElseThrow(() -> new AccessDeniedException("Nie znaleziono użytkownika: " + lookup));
     }
 
     private AutomationProfile requireOwnedProfile(Long id, Long userId) {

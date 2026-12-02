@@ -1,5 +1,4 @@
 import { ArrowUpDown, Check, Lock, Pencil, Trash2, X } from 'lucide-react';
-import { getEffectiveUserRole } from '../../rolesStore';
 
 export default function UsersTable({
   users,
@@ -46,12 +45,13 @@ export default function UsersTable({
             </th>
             <th
               onClick={() => onToggleSort('role')}
-              className="p-3.5 font-bold w-44 cursor-pointer hover:bg-blue-700"
+              className="p-3.5 font-bold w-40 cursor-pointer hover:bg-blue-700"
             >
               <div className="inline-flex items-center gap-1">
                 Rola <ArrowUpDown size={14} />
               </div>
             </th>
+            <th className="p-3.5 font-bold w-56">Limity AI (dzień / miesiąc)</th>
             <th
               onClick={() => onToggleSort('isActive')}
               className="p-3.5 font-bold w-40 cursor-pointer hover:bg-blue-700 whitespace-nowrap"
@@ -66,7 +66,7 @@ export default function UsersTable({
         <tbody className="divide-y divide-blue-100">
           {users.map((u) => {
             const isEditing = editingUserId === u.id;
-            const effectiveRole = getEffectiveUserRole(u.username, u.role);
+            const roleLabel = u.appRoleName || u.role;
             const protectedAdmin = isProtectedAdminUser(u);
 
             return (
@@ -96,23 +96,73 @@ export default function UsersTable({
                     u.email
                   )}
                 </td>
-                <td className="p-3.5 font-mono font-bold">
+                <td className="p-3.5 font-bold">
                   {isEditing && !protectedAdmin ? (
                     <select
-                      value={editUserForm.role}
-                      onChange={(e) => setEditUserForm({ ...editUserForm, role: e.target.value })}
-                      className="px-2.5 py-1 border border-blue-400 rounded bg-white text-black font-sans"
+                      value={editUserForm.appRoleId ?? ''}
+                      onChange={(e) =>
+                        setEditUserForm({ ...editUserForm, appRoleId: e.target.value })
+                      }
+                      className="px-2.5 py-1 border border-blue-400 rounded bg-white text-black font-sans text-xs font-semibold"
                     >
                       {roles.map((r) => (
-                        <option key={r.name} value={r.name}>
+                        <option key={r.id} value={r.id}>
                           {r.name}
                         </option>
                       ))}
                     </select>
                   ) : (
-                    <span className="px-2.5 py-1 bg-blue-50 border border-blue-300 rounded text-xs">
-                      {effectiveRole}
+                    <span className="px-2.5 py-1 bg-blue-50 border border-blue-300 rounded text-xs font-extrabold">
+                      {roleLabel}
                     </span>
+                  )}
+                </td>
+                <td className="p-3.5 text-xs">
+                  {isEditing ? (
+                    <div className="space-y-1.5">
+                      <input
+                        type="number"
+                        min="0"
+                        value={editUserForm.aiDailyAnalysisLimit ?? ''}
+                        onChange={(e) =>
+                          setEditUserForm({
+                            ...editUserForm,
+                            aiDailyAnalysisLimit: e.target.value,
+                          })
+                        }
+                        placeholder="Dzień: bez limitu"
+                        title="Dzienny limit analiz AI (puste = bez limitu)"
+                        className="w-full px-2 py-1 border border-blue-400 rounded bg-white text-black text-xs font-semibold"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        value={editUserForm.aiMonthlyTokenLimit ?? ''}
+                        onChange={(e) =>
+                          setEditUserForm({
+                            ...editUserForm,
+                            aiMonthlyTokenLimit: e.target.value,
+                          })
+                        }
+                        placeholder="Miesiąc tok.: bez limitu"
+                        title="Miesięczny limit tokenów AI (puste = bez limitu)"
+                        className="w-full px-2 py-1 border border-blue-400 rounded bg-white text-black text-xs font-semibold"
+                      />
+                    </div>
+                  ) : u.aiDailyAnalysisLimit == null && u.aiMonthlyTokenLimit == null ? (
+                    <span className="text-slate-500 font-semibold">Bez limitu</span>
+                  ) : (
+                    <div className="flex flex-wrap gap-1">
+                      <span className="px-2 py-0.5 rounded bg-slate-100 border border-blue-200 font-bold text-[11px]">
+                        Dzień: {u.aiDailyAnalysisLimit != null ? u.aiDailyAnalysisLimit : '∞'}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-slate-100 border border-blue-200 font-bold text-[11px]">
+                        Mies.:{' '}
+                        {u.aiMonthlyTokenLimit != null
+                          ? `${Number(u.aiMonthlyTokenLimit).toLocaleString('pl-PL')} tok.`
+                          : '∞'}
+                      </span>
+                    </div>
                   )}
                 </td>
                 <td className="p-3.5 whitespace-nowrap">

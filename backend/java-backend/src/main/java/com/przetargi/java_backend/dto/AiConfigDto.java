@@ -12,6 +12,7 @@ public record AiConfigDto(
         String defaultModel,
         boolean active,
         boolean isDefault,
+        Long monthlyTokenLimit,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {}

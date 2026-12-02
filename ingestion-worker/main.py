@@ -1,11 +1,23 @@
-from fastapi import FastAPI
+import os
+from typing import Optional
 
+from fastapi import FastAPI, Header, HTTPException
+
+from ai_analyzer import run_ai_analysis
 from email_sender import send_excel_email
 from excel_export import generate_excel_export
-from models import EmailExcelRequest, ExcelExportRequest, ScrapeRequest
+from models import (
+    AiAnalyzeRequest,
+    AiAnalyzeResponse,
+    EmailExcelRequest,
+    ExcelExportRequest,
+    ScrapeRequest,
+)
 from scraper import scrape_url
 
-app = FastAPI(title="Scraper & Excel Worker")
+INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "super_tajny_klucz_python_ingestion_2026")
+
+app = FastAPI(title="Scraper, Excel & AI Analysis Worker")
 
 
 @app.post("/scrape")
@@ -21,3 +33,16 @@ def export_excel(req: ExcelExportRequest):
 @app.post("/excel/email")
 def email_excel(req: EmailExcelRequest):
     return send_excel_email(req.tenders, req.emails, req.subject, req.smtp)
+
+
+@app.post("/api/internal/ai/analyze", response_model=AiAnalyzeResponse)
+def analyze_tenders_with_ai(
+    req: AiAnalyzeRequest,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-KEY"),
+):
+    if INTERNAL_API_KEY and x_api_key != INTERNAL_API_KEY:
+        raise HTTPException(
+            status_code=401,
+            detail="Nieprawidłowy lub brakujący klucz X-API-KEY.",
+        )
+    return run_ai_analysis(req)

@@ -7,8 +7,13 @@ import com.przetargi.java_backend.dto.FetchRunDto;
 import com.przetargi.java_backend.dto.ReportsBadgeDto;
 import com.przetargi.java_backend.dto.SmtpAccountDto;
 import com.przetargi.java_backend.dto.SmtpAccountRequest;
+import com.przetargi.java_backend.entity.User;
+import com.przetargi.java_backend.entity.enums.ResourceAction;
+import com.przetargi.java_backend.entity.enums.ResourceType;
 import com.przetargi.java_backend.service.AutomationNotificationService;
 import com.przetargi.java_backend.service.AutomationService;
+import com.przetargi.java_backend.service.CurrentUserService;
+import com.przetargi.java_backend.service.PermissionService;
 import com.przetargi.java_backend.service.SmtpAccountService;
 import com.przetargi.java_backend.service.TenderExecutionService;
 import org.springframework.http.HttpStatus;
@@ -35,27 +40,50 @@ public class AutomationController {
     private final SmtpAccountService smtpAccountService;
     private final AutomationService automationService;
     private final AutomationNotificationService notificationService;
+    private final CurrentUserService currentUserService;
+    private final PermissionService permissionService;
 
     public AutomationController(
             SmtpAccountService smtpAccountService,
             AutomationService automationService,
-            AutomationNotificationService notificationService
+            AutomationNotificationService notificationService,
+            CurrentUserService currentUserService,
+            PermissionService permissionService
     ) {
         this.smtpAccountService = smtpAccountService;
         this.automationService = automationService;
         this.notificationService = notificationService;
+        this.currentUserService = currentUserService;
+        this.permissionService = permissionService;
     }
 
     // --- KONFIGURACJE SERWERÓW SMTP (WIELE KONT) ---
 
     @GetMapping("/smtp-accounts")
     public ResponseEntity<List<SmtpAccountDto>> getSmtpAccounts() {
-        return ResponseEntity.ok(smtpAccountService.getAllAccounts());
+        User user = currentUserService.requireCurrentUser();
+        permissionService.requireAnyAction(
+                user,
+                ResourceType.SMTP_ACCOUNT,
+                ResourceAction.VIEW,
+                ResourceAction.USE,
+                ResourceAction.CREATE,
+                ResourceAction.EDIT,
+                ResourceAction.DELETE
+        );
+        List<SmtpAccountDto> all = smtpAccountService.getAllAccounts();
+        return ResponseEntity.ok(
+                permissionService.filterAccessible(user, ResourceType.SMTP_ACCOUNT, all, SmtpAccountDto::id)
+        );
     }
 
     @PostMapping("/smtp-accounts")
     public ResponseEntity<SmtpAccountDto> createSmtpAccount(@RequestBody SmtpAccountRequest incoming) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(smtpAccountService.createAccount(incoming));
+        User user = currentUserService.requireCurrentUser();
+        permissionService.requireAction(user, ResourceType.SMTP_ACCOUNT, ResourceAction.CREATE);
+        SmtpAccountDto saved = smtpAccountService.createAccount(incoming);
+        permissionService.grantCreatorAccess(user, ResourceType.SMTP_ACCOUNT, saved.id());
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
     @PutMapping("/smtp-accounts/{id}")
@@ -63,12 +91,19 @@ public class AutomationController {
             @PathVariable Long id,
             @RequestBody SmtpAccountRequest incoming
     ) {
+        User user = currentUserService.requireCurrentUser();
+        permissionService.requireAction(user, ResourceType.SMTP_ACCOUNT, ResourceAction.EDIT);
+        permissionService.requireResourceAccess(user, ResourceType.SMTP_ACCOUNT, id);
         return ResponseEntity.ok(smtpAccountService.updateAccount(id, incoming));
     }
 
     @DeleteMapping("/smtp-accounts/{id}")
     public ResponseEntity<Void> deleteSmtpAccount(@PathVariable Long id) {
+        User user = currentUserService.requireCurrentUser();
+        permissionService.requireAction(user, ResourceType.SMTP_ACCOUNT, ResourceAction.DELETE);
+        permissionService.requireResourceAccess(user, ResourceType.SMTP_ACCOUNT, id);
         smtpAccountService.deleteAccount(id);
+        permissionService.cleanupResourceGrants(ResourceType.SMTP_ACCOUNT, id);
         return ResponseEntity.noContent().build();
     }
 

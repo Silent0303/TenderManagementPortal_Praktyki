@@ -62,6 +62,7 @@ public class BackupService {
                         e.getHttpMethod(),
                         e.getPayload(),
                         e.getLinkTemplate(),
+                        e.getDetailUrlTemplate(),
                         e.getNotes(),
                         e.getIsActive()
                 ))
@@ -199,6 +200,14 @@ public class BackupService {
                 entity.setLinkTemplate(dto.linkTemplate() != null && !dto.linkTemplate().isBlank()
                         ? dto.linkTemplate().trim()
                         : null);
+                String rawDetail = dto.detailUrlTemplate() != null ? dto.detailUrlTemplate().trim() : "";
+                if (!rawDetail.isEmpty()
+                        && (rawDetail.toLowerCase().startsWith("http://") || rawDetail.toLowerCase().startsWith("https://"))
+                        && rawDetail.length() <= 1000) {
+                    entity.setDetailUrlTemplate(rawDetail);
+                } else {
+                    entity.setDetailUrlTemplate(null);
+                }
                 entity.setNotes(dto.notes() != null && !dto.notes().isBlank() ? dto.notes() : null);
                 entity.setIsActive(dto.isActive() != null ? dto.isActive() : true);
 
@@ -345,6 +354,7 @@ public class BackupService {
             String httpMethod,
             String payload,
             String linkTemplate,
+            String detailUrlTemplate,
             String notes,
             Boolean isActive
     ) {}

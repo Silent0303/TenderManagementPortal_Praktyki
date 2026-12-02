@@ -21,6 +21,8 @@ services:
       context: ./ingestion-worker
       dockerfile: Dockerfile
     container_name: tender-ingestion-worker
+    environment:
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-super_tajny_klucz_python_ingestion_2026}
     ports:
       - "8000:8000"
 
@@ -36,6 +38,7 @@ services:
       SPRING_DATASOURCE_USERNAME: tender_user
       SPRING_DATASOURCE_PASSWORD: secretpassword
       SCRAPER_SERVICE_URL: http://ingestion-worker:8000
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-super_tajny_klucz_python_ingestion_2026}
     depends_on:
       postgres:
         condition: service_healthy

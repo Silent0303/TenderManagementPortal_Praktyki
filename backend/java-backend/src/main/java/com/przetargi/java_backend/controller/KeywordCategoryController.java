@@ -1,7 +1,12 @@
 package com.przetargi.java_backend.controller;
 
 import com.przetargi.java_backend.dto.KeywordCategoryDto;
+import com.przetargi.java_backend.entity.User;
+import com.przetargi.java_backend.entity.enums.ResourceAction;
+import com.przetargi.java_backend.entity.enums.ResourceType;
+import com.przetargi.java_backend.service.CurrentUserService;
 import com.przetargi.java_backend.service.KeywordCategoryService;
+import com.przetargi.java_backend.service.PermissionService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,19 +27,44 @@ import java.util.List;
 public class KeywordCategoryController {
 
     private final KeywordCategoryService keywordCategoryService;
+    private final CurrentUserService currentUserService;
+    private final PermissionService permissionService;
 
-    public KeywordCategoryController(KeywordCategoryService keywordCategoryService) {
+    public KeywordCategoryController(
+            KeywordCategoryService keywordCategoryService,
+            CurrentUserService currentUserService,
+            PermissionService permissionService
+    ) {
         this.keywordCategoryService = keywordCategoryService;
+        this.currentUserService = currentUserService;
+        this.permissionService = permissionService;
     }
 
     @GetMapping
     public ResponseEntity<List<KeywordCategoryDto>> getAll() {
-        return ResponseEntity.ok(keywordCategoryService.getAll());
+        User user = currentUserService.requireCurrentUser();
+        permissionService.requireAnyAction(
+                user,
+                ResourceType.KEYWORD_CATEGORY,
+                ResourceAction.VIEW,
+                ResourceAction.USE,
+                ResourceAction.CREATE,
+                ResourceAction.EDIT,
+                ResourceAction.DELETE
+        );
+        List<KeywordCategoryDto> all = keywordCategoryService.getAll();
+        return ResponseEntity.ok(
+                permissionService.filterAccessible(user, ResourceType.KEYWORD_CATEGORY, all, KeywordCategoryDto::getId)
+        );
     }
 
     @PostMapping
     public ResponseEntity<KeywordCategoryDto> create(@Valid @RequestBody KeywordCategoryDto dto) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(keywordCategoryService.create(dto));
+        User user = currentUserService.requireCurrentUser();
+        permissionService.requireAction(user, ResourceType.KEYWORD_CATEGORY, ResourceAction.CREATE);
+        KeywordCategoryDto saved = keywordCategoryService.create(dto);
+        permissionService.grantCreatorAccess(user, ResourceType.KEYWORD_CATEGORY, saved.getId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
     @PutMapping("/{id}")
@@ -42,12 +72,19 @@ public class KeywordCategoryController {
             @PathVariable Long id,
             @Valid @RequestBody KeywordCategoryDto dto
     ) {
+        User user = currentUserService.requireCurrentUser();
+        permissionService.requireAction(user, ResourceType.KEYWORD_CATEGORY, ResourceAction.EDIT);
+        permissionService.requireResourceAccess(user, ResourceType.KEYWORD_CATEGORY, id);
         return ResponseEntity.ok(keywordCategoryService.update(id, dto));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
+        User user = currentUserService.requireCurrentUser();
+        permissionService.requireAction(user, ResourceType.KEYWORD_CATEGORY, ResourceAction.DELETE);
+        permissionService.requireResourceAccess(user, ResourceType.KEYWORD_CATEGORY, id);
         keywordCategoryService.delete(id);
+        permissionService.cleanupResourceGrants(ResourceType.KEYWORD_CATEGORY, id);
         return ResponseEntity.noContent().build();
     }
 

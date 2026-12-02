@@ -1,6 +1,7 @@
 import {
   ArrowUpDown,
   Link2,
+  RefreshCw,
   Lightbulb,
   StickyNote,
   Shield,
@@ -9,7 +10,6 @@ import {
   Pencil,
   Trash2,
 } from 'lucide-react';
-import { RESOURCE_TYPES, getResourceAccessSummary } from '../../rolesStore';
 import {
   PAGE_SIZE,
   formatJsonField,
@@ -37,6 +37,10 @@ export default function EndpointsTable({
   onOpenNote,
   onOpenAccess,
   onConfirmDelete,
+  grantSummaries = {},
+  canEdit = true,
+  canDelete = true,
+  canTest = true,
 }) {
   const editPostJsonStatus =
     editForm.httpMethod === 'POST' ? validateJsonString(editForm.payload) : { valid: true };
@@ -94,7 +98,8 @@ export default function EndpointsTable({
                 const isEditing = editingId === ep.id;
                 const testState = testStatuses[ep.id];
                 const hasNote = Boolean(ep.notes && ep.notes.trim().length > 0);
-                const accessSummary = getResourceAccessSummary(RESOURCE_TYPES.ENDPOINT, ep.id);
+                const grantSummary = grantSummaries[ep.id] || grantSummaries[String(ep.id)];
+                const grantCount = grantSummary?.totalCount || 0;
                 const epSelectorTags =
                   ep.httpMethod === 'SCRAPER' ? parseSelectorTags(ep.payload) : [];
 
@@ -165,6 +170,16 @@ export default function EndpointsTable({
                             }
                             placeholder="Szablon linku (opcjonalnie), np. https://.../id/{objectId}"
                             className="w-full px-2.5 py-1.5 border border-emerald-500 rounded bg-emerald-50/40 text-black"
+                          />
+
+                          <input
+                            type="text"
+                            value={editForm.detailUrlTemplate || ''}
+                            onChange={(e) =>
+                              setEditForm({ ...editForm, detailUrlTemplate: e.target.value })
+                            }
+                            placeholder="URL sprawdzania aktualizacji po ID (opcjonalnie), np. https://ezamowienia.gov.pl/mo-board/api/v1/notice?TenderId={externalId}"
+                            className="w-full px-2.5 py-1.5 border border-indigo-500 rounded bg-indigo-50/40 text-black"
                           />
 
                           {editForm.httpMethod === 'GET' ? (
@@ -240,6 +255,15 @@ export default function EndpointsTable({
                             </div>
                           )}
 
+                          {ep.detailUrlTemplate && (
+                            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-indigo-50 border border-indigo-400 rounded text-[11px] font-mono text-indigo-950 break-all">
+                              <RefreshCw size={12} className="shrink-0 text-indigo-700" />
+                              <span>
+                                <b>Aktualizacje (po ID):</b> {ep.detailUrlTemplate}
+                              </span>
+                            </div>
+                          )}
+
                           {ep.httpMethod === 'POST' && ep.payload && (
                             <pre className="text-[11px] text-black bg-blue-50/80 p-2 rounded border border-blue-200 whitespace-pre-wrap break-all max-h-28 overflow-y-auto">
                               {ep.payload}
@@ -268,8 +292,11 @@ export default function EndpointsTable({
                     <td className="p-3.5 whitespace-nowrap align-top">
                       <button
                         type="button"
-                        onClick={() => onToggleActive(ep)}
-                        className={`w-28 py-1.5 text-center rounded-lg text-xs font-extrabold border-2 shadow-xs transition transform active:scale-95 cursor-pointer ${
+                        disabled={!canEdit}
+                        onClick={() => canEdit && onToggleActive(ep)}
+                        className={`w-28 py-1.5 text-center rounded-lg text-xs font-extrabold border-2 shadow-xs transition ${
+                          canEdit ? 'transform active:scale-95 cursor-pointer' : 'opacity-75 cursor-not-allowed'
+                        } ${
                           ep.isActive
                             ? 'bg-green-400 hover:bg-green-500 border-green-800 text-black'
                             : 'bg-red-400 hover:bg-red-500 border-red-800 text-black'
@@ -281,52 +308,56 @@ export default function EndpointsTable({
 
                     <td className="p-3.5 align-top whitespace-nowrap">
                       <div className="grid grid-cols-2 gap-1.5 w-44 mx-auto">
-                        <button
-                          type="button"
-                          onClick={() => onTestConnection(ep)}
-                          disabled={testingId === ep.id}
-                          title="Przetestuj połączenie i zobacz szczegóły odpowiedzi"
-                          className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 border-2 text-black rounded-lg font-bold text-xs cursor-pointer transition ${
-                            testState === 'OK'
-                              ? 'bg-green-300 border-green-700'
+                        {canTest && (
+                          <button
+                            type="button"
+                            onClick={() => onTestConnection(ep)}
+                            disabled={testingId === ep.id}
+                            title="Przetestuj połączenie i zobacz szczegóły odpowiedzi"
+                            className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 border-2 text-black rounded-lg font-bold text-xs cursor-pointer transition ${
+                              testState === 'OK'
+                                ? 'bg-green-300 border-green-700'
+                                : testState === 'ERR'
+                                ? 'bg-red-300 border-red-700'
+                                : 'bg-amber-100 hover:bg-amber-200 border-amber-500'
+                            }`}
+                          >
+                            <Lightbulb
+                              size={13}
+                              className={testingId === ep.id ? 'animate-pulse' : ''}
+                            />
+                            {testingId === ep.id
+                              ? 'Test...'
+                              : testState === 'OK'
+                              ? 'OK'
                               : testState === 'ERR'
-                              ? 'bg-red-300 border-red-700'
-                              : 'bg-amber-100 hover:bg-amber-200 border-amber-500'
-                          }`}
-                        >
-                          <Lightbulb
-                            size={13}
-                            className={testingId === ep.id ? 'animate-pulse' : ''}
-                          />
-                          {testingId === ep.id
-                            ? 'Test...'
-                            : testState === 'OK'
-                            ? 'OK'
-                            : testState === 'ERR'
-                            ? 'Błąd'
-                            : 'Testuj'}
-                        </button>
+                              ? 'Błąd'
+                              : 'Testuj'}
+                          </button>
+                        )}
 
-                        <button
-                          type="button"
-                          onClick={() => onOpenNote(ep)}
-                          title={
-                            hasNote
-                              ? 'Edytuj zapisaną notatkę obsługi endpointu'
-                              : 'Dodaj notatkę jak obsługiwać ten endpoint'
-                          }
-                          className={`relative inline-flex items-center justify-center gap-1 px-2 py-1.5 border rounded-lg font-bold text-xs cursor-pointer transition ${
-                            hasNote
-                              ? 'bg-blue-100 hover:bg-blue-200 border-blue-600 text-black'
-                              : 'bg-white hover:bg-blue-50 border-blue-300 text-black'
-                          }`}
-                        >
-                          <StickyNote size={13} className={hasNote ? 'text-blue-700' : ''} />
-                          Notatka
-                          {hasNote && (
-                            <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />
-                          )}
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenNote(ep)}
+                            title={
+                              hasNote
+                                ? 'Edytuj zapisaną notatkę obsługi endpointu'
+                                : 'Dodaj notatkę jak obsługiwać ten endpoint'
+                            }
+                            className={`relative inline-flex items-center justify-center gap-1 px-2 py-1.5 border rounded-lg font-bold text-xs cursor-pointer transition ${
+                              hasNote
+                                ? 'bg-blue-100 hover:bg-blue-200 border-blue-600 text-black'
+                                : 'bg-white hover:bg-blue-50 border-blue-300 text-black'
+                            }`}
+                          >
+                            <StickyNote size={13} className={hasNote ? 'text-blue-700' : ''} />
+                            Notatka
+                            {hasNote && (
+                              <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />
+                            )}
+                          </button>
+                        )}
 
                         {isEditing ? (
                           <>
@@ -348,20 +379,24 @@ export default function EndpointsTable({
                           </>
                         ) : (
                           <>
-                            <button
-                              type="button"
-                              onClick={() => onStartEdit(ep)}
-                              className="inline-flex items-center justify-center gap-1 px-2 py-1.5 bg-white border border-blue-400 hover:bg-blue-50 text-black rounded-lg font-bold text-xs cursor-pointer"
-                            >
-                              <Pencil size={13} /> Edytuj
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onConfirmDelete(ep)}
-                              className="inline-flex items-center justify-center gap-1 px-2 py-1.5 bg-white border border-red-400 hover:bg-red-50 text-black rounded-lg font-bold text-xs cursor-pointer"
-                            >
-                              <Trash2 size={13} /> Usuń
-                            </button>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => onStartEdit(ep)}
+                                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 bg-white border border-blue-400 hover:bg-blue-50 text-black rounded-lg font-bold text-xs cursor-pointer"
+                              >
+                                <Pencil size={13} /> Edytuj
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => onConfirmDelete(ep)}
+                                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 bg-white border border-red-400 hover:bg-red-50 text-black rounded-lg font-bold text-xs cursor-pointer"
+                              >
+                                <Trash2 size={13} /> Usuń
+                              </button>
+                            )}
                           </>
                         )}
 
@@ -369,17 +404,15 @@ export default function EndpointsTable({
                           <button
                             type="button"
                             onClick={() => onOpenAccess(ep)}
-                            title="Ustaw, które role mają dostęp do tego endpointu"
+                            title="Ustaw, które role, grupy i użytkownicy mają dostęp do tego endpointu"
                             className={`col-span-2 inline-flex items-center justify-center gap-1.5 px-2 py-1.5 border rounded-lg font-bold text-xs cursor-pointer transition ${
-                              accessSummary.isRestricted
+                              grantCount > 0
                                 ? 'bg-amber-100 hover:bg-amber-200 border-amber-600 text-black'
                                 : 'bg-white hover:bg-blue-50 border-blue-400 text-black'
                             }`}
                           >
                             <Shield size={13} />
-                            {accessSummary.isRestricted
-                              ? `Dostęp ról (${accessSummary.allowedCount}/${accessSummary.totalRoles})`
-                              : 'Dostęp ról'}
+                            {grantCount > 0 ? `Dostęp (${grantCount})` : 'Dostęp'}
                           </button>
                         )}
                       </div>

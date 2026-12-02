@@ -11,6 +11,7 @@ import {
   Sparkles,
   ArrowDown,
   ArrowLeftRight,
+  RefreshCw,
 } from 'lucide-react';
 import HighlightedText, { MatchedKeywordsSummary } from '../HighlightedText';
 import {
@@ -45,6 +46,9 @@ export default function ObservedGroupCard({
   onDeleteUpdate,
   onUnobserve,
   onDeleteTender,
+  checkingSingleId,
+  checkingAll,
+  onCheckSingleTender,
 }) {
   const tender = entry.tender;
   const updates = entry.updates || [];
@@ -53,6 +57,9 @@ export default function ObservedGroupCard({
 
   const effectiveDeadline = entry.effectiveDeadline || tender.submissionDeadline;
   const groupCountdown = getHoursCountdown(effectiveDeadline, nowMs);
+  const isExpiredBeyond24h =
+    groupCountdown.remainingMs !== null && groupCountdown.remainingMs < -24 * 3600000;
+  const isCheckingThis = checkingSingleId === tender.id;
 
   const origLink = getLinkFromDescription(tender.description);
   const latestUpdateLink = updates
@@ -102,6 +109,31 @@ export default function ObservedGroupCard({
           {hasUnread && (
             <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[11px] font-extrabold">
               NOWA AKTUALIZACJA
+            </span>
+          )}
+          {isExpiredBeyond24h && (
+            <span
+              title="Termin składania ofert minął ponad 24h temu — pomijany w automatycznym i domyślnym sprawdzaniu"
+              className="px-2.5 py-0.5 rounded-md bg-slate-200 border border-slate-400 text-[11px] font-bold text-slate-800"
+            >
+              Po terminie (pomijany w auto-sprawdzaniu)
+            </span>
+          )}
+          {tender.lastUpdateCheckedAt && (
+            <span
+              title={`Ostatnie sprawdzenie aktualizacji: ${new Date(
+                tender.lastUpdateCheckedAt
+              ).toLocaleString('pl-PL')}`}
+              className="px-2 py-0.5 rounded-md bg-white/80 border border-slate-300 text-[11px] font-semibold text-slate-700"
+            >
+              Sprawdzono:{' '}
+              {new Date(tender.lastUpdateCheckedAt).toLocaleString('pl-PL', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
             </span>
           )}
         </div>
@@ -167,6 +199,27 @@ export default function ObservedGroupCard({
                 <Pencil size={13} />
               </button>
             </>
+          )}
+
+          {onCheckSingleTender && (
+            <button
+              type="button"
+              disabled={checkingAll || checkingSingleId !== null}
+              onClick={() => onCheckSingleTender(tender)}
+              title={
+                groupCountdown.expired
+                  ? 'Sprawdź ręcznie aktualizacje / ogłoszenie o wyniku dla tego przetargu (mimo upływu terminu)'
+                  : 'Sprawdź ręcznie aktualizacje dla tego przetargu'
+              }
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer disabled:opacity-40 transition ${
+                groupCountdown.expired
+                  ? 'bg-amber-100 hover:bg-amber-200 border border-amber-700 text-black'
+                  : 'bg-white hover:bg-blue-50 border border-blue-400 text-black'
+              }`}
+            >
+              <RefreshCw size={13} className={isCheckingThis ? 'animate-spin' : ''} />
+              {isCheckingThis ? 'Sprawdzam...' : 'Sprawdź teraz'}
+            </button>
           )}
 
           {groupLink ? (

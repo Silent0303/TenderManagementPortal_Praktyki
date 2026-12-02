@@ -61,12 +61,27 @@ public class ApiEndpointService {
             String notes,
             Boolean isActive
     ) {
+        return createEndpoint(name, url, httpMethod, payload, linkTemplate, null, notes, isActive);
+    }
+
+    @Transactional
+    public ApiEndpointDto createEndpoint(
+            String name,
+            String url,
+            String httpMethod,
+            String payload,
+            String linkTemplate,
+            String detailUrlTemplate,
+            String notes,
+            Boolean isActive
+    ) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Nazwa endpointu jest wymagana.");
         }
         if (url == null || url.isBlank()) {
             throw new IllegalArgumentException("Adres URL endpointu jest wymagany.");
         }
+        String normalizedDetailUrl = validateAndNormalizeDetailUrlTemplate(detailUrlTemplate);
 
         ApiEndpoint endpoint = new ApiEndpoint();
         endpoint.setName(name.trim());
@@ -76,6 +91,7 @@ public class ApiEndpointService {
                 : "GET");
         endpoint.setPayload(payload != null && !payload.isBlank() ? payload.trim() : null);
         endpoint.setLinkTemplate(linkTemplate != null && !linkTemplate.isBlank() ? linkTemplate.trim() : null);
+        endpoint.setDetailUrlTemplate(normalizedDetailUrl);
         endpoint.setNotes(notes != null && !notes.isBlank() ? notes.trim() : null);
         endpoint.setIsActive(isActive != null ? isActive : true);
 
@@ -90,6 +106,21 @@ public class ApiEndpointService {
             String httpMethod,
             String payload,
             String linkTemplate,
+            String notes,
+            Boolean isActive
+    ) {
+        return updateEndpoint(id, name, url, httpMethod, payload, linkTemplate, null, notes, isActive);
+    }
+
+    @Transactional
+    public ApiEndpointDto updateEndpoint(
+            Long id,
+            String name,
+            String url,
+            String httpMethod,
+            String payload,
+            String linkTemplate,
+            String detailUrlTemplate,
             String notes,
             Boolean isActive
     ) {
@@ -111,6 +142,9 @@ public class ApiEndpointService {
         if (linkTemplate != null) {
             endpoint.setLinkTemplate(linkTemplate.isBlank() ? null : linkTemplate.trim());
         }
+        if (detailUrlTemplate != null) {
+            endpoint.setDetailUrlTemplate(validateAndNormalizeDetailUrlTemplate(detailUrlTemplate));
+        }
         if (notes != null) {
             endpoint.setNotes(notes.isBlank() ? null : notes.trim());
         }
@@ -119,6 +153,25 @@ public class ApiEndpointService {
         }
 
         return ApiEndpointDto.fromEntity(repository.save(endpoint));
+    }
+
+    private String validateAndNormalizeDetailUrlTemplate(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        String lower = trimmed.toLowerCase();
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            throw new IllegalArgumentException(
+                    "Szablon URL sprawdzania aktualizacji (po ID) musi zaczynać się od http:// lub https://."
+            );
+        }
+        if (trimmed.length() > 1000) {
+            throw new IllegalArgumentException(
+                    "Szablon URL sprawdzania aktualizacji nie może przekraczać 1000 znaków."
+            );
+        }
+        return trimmed;
     }
 
     @Transactional

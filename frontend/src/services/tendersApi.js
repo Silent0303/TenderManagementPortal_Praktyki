@@ -10,8 +10,15 @@ export const getObservedTenders = async () => {
   return res.data || [];
 };
 
-export const checkObservedUpdates = async () => {
-  const res = await api.post('/tenders/observed/check-updates');
+export const checkObservedUpdates = async (includeExpired = false) => {
+  const res = await api.post('/tenders/observed/check-updates', null, {
+    params: { includeExpired },
+  });
+  return res.data;
+};
+
+export const checkSingleTenderUpdates = async (tenderId) => {
+  const res = await api.post(`/tenders/${tenderId}/check-updates`);
   return res.data;
 };
 

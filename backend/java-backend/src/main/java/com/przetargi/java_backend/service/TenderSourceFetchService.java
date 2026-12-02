@@ -1,16 +1,20 @@
 package com.przetargi.java_backend.service;
 
 import com.przetargi.java_backend.entity.ApiEndpoint;
+import com.przetargi.java_backend.entity.Tender;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.json.JsonParser;
 import org.springframework.boot.json.JsonParserFactory;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -23,6 +27,10 @@ import java.util.regex.Pattern;
 public class TenderSourceFetchService {
 
     private static final Pattern LINK_PLACEHOLDER_PATTERN = Pattern.compile("\\{([^{}]+)\\}");
+    private static final Pattern PAGE_NUMBER_QUERY_PATTERN = Pattern.compile("(?i)([?&]PageNumber=)(\\d+)");
+    private static final Pattern PAGE_SIZE_QUERY_PATTERN = Pattern.compile("(?i)[?&]PageSize=(\\d+)");
+    private static final int MAX_OBSERVED_FALLBACK_PAGES = 5;
+    private static final long FALLBACK_PAGE_DELAY_MS = 250L;
 
     private final TenderDateService dateService;
     private final HttpClient httpClient;
@@ -41,13 +49,226 @@ public class TenderSourceFetchService {
     public List<RawItem> fetchItems(ApiEndpoint ep) throws Exception {
         JsonParser jsonParser = JsonParserFactory.getJsonParser();
         return "SCRAPER".equalsIgnoreCase(ep.getHttpMethod())
-                ? callPythonScraper(jsonParser, ep)
-                : callStandardHttpApi(jsonParser, ep);
+                ? callPythonScraper(jsonParser, ep, dateService.resolveDynamicTokens(ep.getUrl()))
+                : callStandardHttpApi(
+                        jsonParser,
+                        ep,
+                        dateService.resolveDynamicTokens(ep.getUrl()),
+                        ep.getPayload() != null ? dateService.resolveDynamicTokens(ep.getPayload()) : null
+                );
+    }
+
+    /**
+     * Tryb 1 (bezpośredni po ID) — pobiera pojedynczy przetarg lub wszystkie powiązane
+     * ogłoszenia/aktualizacje z adresu zbudowanego na podstawie {@code detailUrlTemplate}.
+     */
+    public List<RawItem> fetchItemsFromDetailUrl(ApiEndpoint ep, String detailUrl) throws Exception {
+        if (detailUrl == null || detailUrl.isBlank()) {
+            return List.of();
+        }
+        JsonParser jsonParser = JsonParserFactory.getJsonParser();
+        if ("SCRAPER".equalsIgnoreCase(ep.getHttpMethod())) {
+            return callPythonScraper(jsonParser, ep, detailUrl);
+        }
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(detailUrl))
+                .timeout(Duration.ofSeconds(15))
+                .header("Accept", "application/json")
+                .header("User-Agent", "TenderSearchEngine/1.0")
+                .GET()
+                .build();
+
+        HttpResponse<String> response = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 429) {
+            throw new HttpRateLimitException("HTTP 429 (limit zapytań) dla źródła: " + ep.getName());
+        }
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new IllegalArgumentException("Błąd HTTP " + response.statusCode());
+        }
+        return extractItems(jsonParser, response.body(), ep.getName(), ep.getLinkTemplate());
+    }
+
+    /**
+     * Tryb 2 (fallback dla obserwowanych) — rozszerza dynamiczne tokeny daty w URL/payload
+     * wstecz do {@code windowStartDate} (maks. 30 dni) i opcjonalnie przechodzi przez
+     * kilka stron paginacji (jeśli URL używa PageNumber=).
+     */
+    public List<RawItem> fetchItemsForObservedWindow(ApiEndpoint ep, LocalDate windowStartDate) throws Exception {
+        JsonParser jsonParser = JsonParserFactory.getJsonParser();
+        String resolvedUrl = dateService.resolveDynamicTokensForWindow(ep.getUrl(), windowStartDate);
+        if ("SCRAPER".equalsIgnoreCase(ep.getHttpMethod())) {
+            return callPythonScraper(jsonParser, ep, resolvedUrl);
+        }
+        String resolvedPayload = ep.getPayload() != null
+                ? dateService.resolveDynamicTokensForWindow(ep.getPayload(), windowStartDate)
+                : null;
+
+        Matcher pageMatcher = PAGE_NUMBER_QUERY_PATTERN.matcher(resolvedUrl);
+        if (!"POST".equalsIgnoreCase(ep.getHttpMethod()) && pageMatcher.find()) {
+            int startPage = 1;
+            try {
+                startPage = Math.max(1, Integer.parseInt(pageMatcher.group(2)));
+            } catch (NumberFormatException ignored) {
+            }
+            int expectedPageSize = 25;
+            Matcher sizeMatcher = PAGE_SIZE_QUERY_PATTERN.matcher(resolvedUrl);
+            if (sizeMatcher.find()) {
+                try {
+                    expectedPageSize = Math.max(1, Integer.parseInt(sizeMatcher.group(1)));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+
+            List<RawItem> combined = new ArrayList<>();
+            for (int i = 0; i < MAX_OBSERVED_FALLBACK_PAGES; i++) {
+                int currentPage = startPage + i;
+                String pageUrl = PAGE_NUMBER_QUERY_PATTERN.matcher(resolvedUrl)
+                        .replaceFirst("$1" + currentPage);
+                if (i > 0) {
+                    sleepQuietly(FALLBACK_PAGE_DELAY_MS);
+                }
+                try {
+                    List<RawItem> pageItems = callStandardHttpApi(jsonParser, ep, pageUrl, null);
+                    if (pageItems.isEmpty()) {
+                        break;
+                    }
+                    combined.addAll(pageItems);
+                    if (pageItems.size() < expectedPageSize) {
+                        break;
+                    }
+                } catch (HttpRateLimitException rateEx) {
+                    if (i == 0) {
+                        throw rateEx;
+                    }
+                    break;
+                } catch (Exception ex) {
+                    if (i == 0) {
+                        throw ex;
+                    }
+                    break;
+                }
+            }
+            return combined;
+        }
+
+        return callStandardHttpApi(jsonParser, ep, resolvedUrl, resolvedPayload);
+    }
+
+    /**
+     * Buduje bezpośredni URL do sprawdzenia konkretnego przetargu na podstawie
+     * {@code detailUrlTemplate} (np. https://ezamowienia.gov.pl/mo-board/api/v1/notice?TenderId={tenderId}
+     * lub .../{externalId}) z poprawnym URL-encodingiem podstawianych wartości.
+     */
+    public String buildDetailUrl(String template, Tender tender) {
+        if (template == null || template.isBlank() || tender == null) {
+            return null;
+        }
+        String withDates = dateService.resolveDynamicTokens(template.trim());
+        Map<String, String> descFields = extractDescriptionKeyValues(tender.getDescription());
+
+        Matcher matcher = LINK_PLACEHOLDER_PATTERN.matcher(withDates);
+        StringBuilder sb = new StringBuilder();
+        boolean foundAny = false;
+
+        while (matcher.find()) {
+            foundAny = true;
+            String fieldName = matcher.group(1).trim();
+            String resolvedVal = resolveDetailPlaceholder(fieldName, tender, descFields);
+            if (resolvedVal == null || resolvedVal.isBlank()) {
+                return null;
+            }
+            String encoded = URLEncoder.encode(resolvedVal.trim(), StandardCharsets.UTF_8)
+                    .replace("+", "%20");
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(encoded));
+        }
+        matcher.appendTail(sb);
+
+        String finalUrl = sb.toString().trim();
+        if (!foundAny && !isUrl(finalUrl)) {
+            return null;
+        }
+        if (!isUrl(finalUrl)) {
+            return null;
+        }
+        try {
+            URI.create(finalUrl);
+            return finalUrl;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String resolveDetailPlaceholder(String fieldName, Tender tender, Map<String, String> descFields) {
+        if (fieldName == null || fieldName.isBlank()) return null;
+        String compact = fieldName.toLowerCase().replace("_", "").replace("-", "");
+
+        if ("externalid".equals(compact) || "id".equals(compact)) {
+            String ext = tender.getExternalId();
+            return (ext != null && !ext.isBlank()) ? ext.trim() : null;
+        }
+        if ("groupkey".equals(compact)) {
+            return stripGroupKeyPrefix(tender.getGroupKey());
+        }
+
+        String fromDesc = resolveFieldFromFlatMap(descFields, fieldName);
+        if (fromDesc != null && !fromDesc.isBlank()) {
+            return fromDesc.trim();
+        }
+
+        if ("objectid".equals(compact)) {
+            String ext = tender.getExternalId();
+            return (ext != null && !ext.isBlank()) ? ext.trim() : null;
+        }
+        if ("tenderid".equals(compact) || "ocid".equals(compact) || "procedureid".equals(compact)) {
+            String gk = tender.getGroupKey();
+            if (gk != null && gk.startsWith("GRP:") && gk.length() > 4) {
+                return gk.substring(4).trim();
+            }
+            return null;
+        }
+        return null;
+    }
+
+    private String stripGroupKeyPrefix(String gk) {
+        if (gk == null || gk.isBlank()) return null;
+        String trimmed = gk.trim();
+        if (trimmed.startsWith("GRP:") || trimmed.startsWith("TTL:")) {
+            String body = trimmed.substring(4).trim();
+            return body.isEmpty() ? null : body;
+        }
+        return trimmed;
+    }
+
+    private Map<String, String> extractDescriptionKeyValues(String desc) {
+        Map<String, String> map = new LinkedHashMap<>();
+        if (desc == null || desc.isBlank()) return map;
+        for (String line : desc.split("\n")) {
+            int idx = line.indexOf(':');
+            if (idx <= 0) continue;
+            String key = line.substring(0, idx).trim();
+            String val = line.substring(idx + 1).trim();
+            if (key.isEmpty() || val.isEmpty()) continue;
+            String keyLower = key.toLowerCase();
+            if (keyLower.equals("punktacja kategorii") || keyLower.equals("źródło") || keyLower.equals("link")) {
+                continue;
+            }
+            map.putIfAbsent(key, val);
+        }
+        return map;
+    }
+
+    private void sleepQuietly(long millis) {
+        if (millis <= 0) return;
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     public String testScraperConnection(ApiEndpoint ep) throws Exception {
         JsonParser parser = JsonParserFactory.getJsonParser();
-        List<RawItem> items = callPythonScraper(parser, ep);
+        List<RawItem> items = callPythonScraper(parser, ep, dateService.resolveDynamicTokens(ep.getUrl()));
 
         StringBuilder sb = new StringBuilder();
         sb.append("Web Scraper połączył się pomyślnie! Wykryto ").append(items.size())
@@ -61,8 +282,7 @@ public class TenderSourceFetchService {
         return sb.toString();
     }
 
-    private List<RawItem> callPythonScraper(JsonParser parser, ApiEndpoint ep) throws Exception {
-        String resolvedUrl = dateService.resolveDynamicTokens(ep.getUrl());
+    private List<RawItem> callPythonScraper(JsonParser parser, ApiEndpoint ep, String resolvedUrl) throws Exception {
         String selector = ep.getPayload() != null ? ep.getPayload().trim() : "";
         String reqJson = "{\"url\":\"" + escapeJson(resolvedUrl) + "\",\"selector\":\"" + escapeJson(selector) + "\"}";
 
@@ -74,6 +294,9 @@ public class TenderSourceFetchService {
                 .build();
 
         HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() == 429) {
+            throw new HttpRateLimitException("HTTP 429 (limit zapytań) dla scrapera: " + ep.getName());
+        }
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
             throw new IllegalArgumentException("Blad scrapera HTTP " + resp.statusCode() + ": " + resp.body());
         }
@@ -92,7 +315,8 @@ public class TenderSourceFetchService {
                             title,
                             decoratedDesc.trim(),
                             dateService.extractDeadlineFromText(desc),
-                            normalizeGroupKey(null, title)
+                            normalizeGroupKey(null, title),
+                            null
                     ));
                 }
             }
@@ -100,8 +324,12 @@ public class TenderSourceFetchService {
         return result;
     }
 
-    private List<RawItem> callStandardHttpApi(JsonParser parser, ApiEndpoint ep) throws Exception {
-        String resolvedUrl = dateService.resolveDynamicTokens(ep.getUrl());
+    private List<RawItem> callStandardHttpApi(
+            JsonParser parser,
+            ApiEndpoint ep,
+            String resolvedUrl,
+            String resolvedPayload
+    ) throws Exception {
         HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                 .uri(URI.create(resolvedUrl))
                 .timeout(Duration.ofSeconds(15))
@@ -109,15 +337,17 @@ public class TenderSourceFetchService {
                 .header("User-Agent", "TenderSearchEngine/1.0");
 
         if ("POST".equalsIgnoreCase(ep.getHttpMethod())) {
-            String rawPayload = (ep.getPayload() != null && !ep.getPayload().isBlank()) ? ep.getPayload() : "{}";
-            String resolvedPayload = dateService.resolveDynamicTokens(rawPayload);
+            String body = (resolvedPayload != null && !resolvedPayload.isBlank()) ? resolvedPayload : "{}";
             reqBuilder.header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(resolvedPayload));
+                    .POST(HttpRequest.BodyPublishers.ofString(body));
         } else {
             reqBuilder.GET();
         }
 
         HttpResponse<String> response = httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 429) {
+            throw new HttpRateLimitException("HTTP 429 (limit zapytań) dla źródła: " + ep.getName());
+        }
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             throw new IllegalArgumentException("Błąd HTTP " + response.statusCode());
         }
@@ -196,7 +426,8 @@ public class TenderSourceFetchService {
 
         String descStr = details.toString().trim();
         if (submissionDeadline == null) submissionDeadline = dateService.extractDeadlineFromText(descStr);
-        return new RawItem(extId, title, descStr, submissionDeadline, groupKey);
+        OffsetDateTime publicationDate = extractGenericPublicationDate(flatFields);
+        return new RawItem(extId, title, descStr, submissionDeadline, groupKey, publicationDate);
     }
 
     /**
@@ -457,13 +688,43 @@ public class TenderSourceFetchService {
         return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "").replace("\n", "\\n");
     }
 
+    private OffsetDateTime extractGenericPublicationDate(Map<String, String> flat) {
+        for (Map.Entry<String, String> e : flat.entrySet()) {
+            String keyNorm = e.getKey().toLowerCase().replace("_", "").replace("-", "");
+            if (keyNorm.contains("publication") || keyNorm.contains("publish")
+                    || keyNorm.contains("createdat") || keyNorm.contains("initiationdate")
+                    || keyNorm.contains("updatedat") || keyNorm.contains("modifiedat")) {
+                OffsetDateTime parsed = dateService.parseFlexibleDateTime(e.getValue());
+                if (parsed != null) return parsed;
+            }
+        }
+        return null;
+    }
+
     private record JsonRecord(Map<?, ?> fields) {}
+
+    public static class HttpRateLimitException extends RuntimeException {
+        public HttpRateLimitException(String message) {
+            super(message);
+        }
+    }
 
     public record RawItem(
             String externalId,
             String title,
             String description,
             OffsetDateTime submissionDeadline,
-            String groupKey
-    ) {}
+            String groupKey,
+            OffsetDateTime publicationDate
+    ) {
+        public RawItem(
+                String externalId,
+                String title,
+                String description,
+                OffsetDateTime submissionDeadline,
+                String groupKey
+        ) {
+            this(externalId, title, description, submissionDeadline, groupKey, null);
+        }
+    }
 }

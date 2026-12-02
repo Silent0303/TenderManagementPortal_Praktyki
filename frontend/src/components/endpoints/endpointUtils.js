@@ -8,6 +8,7 @@ export const EMPTY_ENDPOINT = {
   httpMethod: 'GET',
   payload: '',
   linkTemplate: '',
+  detailUrlTemplate: '',
   isActive: true,
 };
 
@@ -114,6 +115,9 @@ export function buildTestDiagnosticsMarkdown(modal) {
 
   if (ep.linkTemplate) {
     lines.push(`- **Szablon linku:** \`${ep.linkTemplate}\``);
+  }
+  if (ep.detailUrlTemplate) {
+    lines.push(`- **URL sprawdzania aktualizacji (po ID):** \`${ep.detailUrlTemplate}\``);
   }
 
   if (ep.payload && ep.httpMethod !== 'GET') {

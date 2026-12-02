@@ -41,7 +41,10 @@ public class AdminUserController {
                 req.getUsername(),
                 req.getEmail(),
                 req.getPassword(),
-                req.getRole()
+                req.getRole(),
+                req.getAppRoleId(),
+                req.getAiDailyAnalysisLimit(),
+                req.getAiMonthlyTokenLimit()
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
@@ -57,7 +60,11 @@ public class AdminUserController {
                 id,
                 req.getEmail(),
                 req.getRole(),
+                req.getAppRoleId(),
                 req.getIsActive(),
+                req.getAiDailyAnalysisLimit(),
+                req.getAiMonthlyTokenLimit(),
+                Boolean.TRUE.equals(req.getUpdateAiLimits()),
                 currentUsername
         ));
     }
@@ -93,6 +100,9 @@ public class AdminUserController {
         private String password;
 
         private String role;
+        private Long appRoleId;
+        private Integer aiDailyAnalysisLimit;
+        private Long aiMonthlyTokenLimit;
 
         public String getUsername() { return username; }
         public void setUsername(String username) { this.username = username; }
@@ -102,18 +112,36 @@ public class AdminUserController {
         public void setPassword(String password) { this.password = password; }
         public String getRole() { return role; }
         public void setRole(String role) { this.role = role; }
+        public Long getAppRoleId() { return appRoleId; }
+        public void setAppRoleId(Long appRoleId) { this.appRoleId = appRoleId; }
+        public Integer getAiDailyAnalysisLimit() { return aiDailyAnalysisLimit; }
+        public void setAiDailyAnalysisLimit(Integer aiDailyAnalysisLimit) { this.aiDailyAnalysisLimit = aiDailyAnalysisLimit; }
+        public Long getAiMonthlyTokenLimit() { return aiMonthlyTokenLimit; }
+        public void setAiMonthlyTokenLimit(Long aiMonthlyTokenLimit) { this.aiMonthlyTokenLimit = aiMonthlyTokenLimit; }
     }
 
     public static class UpdateUserDto {
         private String email;
         private String role;
+        private Long appRoleId;
         private Boolean isActive;
+        private Integer aiDailyAnalysisLimit;
+        private Long aiMonthlyTokenLimit;
+        private Boolean updateAiLimits;
 
         public String getEmail() { return email; }
         public void setEmail(String email) { this.email = email; }
         public String getRole() { return role; }
         public void setRole(String role) { this.role = role; }
+        public Long getAppRoleId() { return appRoleId; }
+        public void setAppRoleId(Long appRoleId) { this.appRoleId = appRoleId; }
         public Boolean getIsActive() { return isActive; }
         public void setIsActive(Boolean isActive) { this.isActive = isActive; }
+        public Integer getAiDailyAnalysisLimit() { return aiDailyAnalysisLimit; }
+        public void setAiDailyAnalysisLimit(Integer aiDailyAnalysisLimit) { this.aiDailyAnalysisLimit = aiDailyAnalysisLimit; }
+        public Long getAiMonthlyTokenLimit() { return aiMonthlyTokenLimit; }
+        public void setAiMonthlyTokenLimit(Long aiMonthlyTokenLimit) { this.aiMonthlyTokenLimit = aiMonthlyTokenLimit; }
+        public Boolean getUpdateAiLimits() { return updateAiLimits; }
+        public void setUpdateAiLimits(Boolean updateAiLimits) { this.updateAiLimits = updateAiLimits; }
     }
 }

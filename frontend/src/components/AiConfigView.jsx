@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   getAiConfigs,
   createAiConfig,
@@ -6,9 +6,12 @@ import {
   deleteAiConfig,
   fetchAiModels,
 } from '../services/aiApi';
+import { getAiUsageStatus } from '../services/aiAnalysisApi';
+import { getResourceGrantSummaries } from '../services/rolesApi';
 import ConfirmModal from './ConfirmModal';
 import ResourceAccessModal from './ResourceAccessModal';
-import { RESOURCE_TYPES, getResourceAccessSummary, removeResourceAccess } from '../rolesStore';
+import { RESOURCE_TYPES, loadMyPermissions } from '../rolesStore';
+import { useUserPermissions } from '../hooks/useAccessibleResources';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useSort } from '../hooks/useSort';
 import {
@@ -58,12 +61,30 @@ const EMPTY_FORM = {
   baseUrl: '',
   apiKey: '',
   defaultModel: '',
+  monthlyTokenLimit: '',
   active: true,
   isDefault: false,
 };
 
+function buildConfigUsageMap(usageStatus) {
+  const map = {};
+  if (usageStatus && Array.isArray(usageStatus.configLimits)) {
+    for (const item of usageStatus.configLimits) {
+      map[item.aiConfigId] = item;
+    }
+  }
+  return map;
+}
+
 export default function AiConfigView() {
+  const { isAdmin, hasAction } = useUserPermissions();
+  const canCreate = hasAction(RESOURCE_TYPES.AI, 'create');
+  const canEdit = hasAction(RESOURCE_TYPES.AI, 'edit');
+  const canDelete = hasAction(RESOURCE_TYPES.AI, 'delete');
+
   const [configs, setConfigs] = useState([]);
+  const [usageByConfigId, setUsageByConfigId] = useState({});
+  const [grantSummaries, setGrantSummaries] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -77,7 +98,6 @@ export default function AiConfigView() {
   const [inspectedModelsModal, setInspectedModelsModal] = useState(null);
   const [modelSearch, setModelSearch] = useState('');
   const [accessModalConfig, setAccessModalConfig] = useState(null);
-  const [, setAccessTick] = useState(0);
 
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -85,23 +105,37 @@ export default function AiConfigView() {
   const { confirmDialog, openConfirm, closeConfirm } = useConfirmDialog();
   const { toggleSort, sortedItems: sortedConfigs } = useSort(configs, { key: 'id', dir: 'asc' });
 
-  const loadConfigs = async () => {
+  const loadConfigs = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await getAiConfigs();
+      const [data, usageData, summaries] = await Promise.all([
+        getAiConfigs(),
+        getAiUsageStatus().catch(() => null),
+        isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.AI).catch(() => ({})) : Promise.resolve({}),
+      ]);
       setConfigs(Array.isArray(data) ? data : []);
+      setUsageByConfigId(buildConfigUsageMap(usageData));
+      setGrantSummaries(summaries || {});
     } catch (err) {
       setError(err?.response?.data?.message || 'Nie udało się pobrać listy konfiguracji AI.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [isAdmin]);
 
   useEffect(() => {
     let cancelled = false;
-    getAiConfigs()
-      .then((data) => {
-        if (!cancelled) setConfigs(Array.isArray(data) ? data : []);
+    Promise.all([
+      getAiConfigs(),
+      getAiUsageStatus().catch(() => null),
+      isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.AI).catch(() => ({})) : Promise.resolve({}),
+    ])
+      .then(([data, usageData, summaries]) => {
+        if (!cancelled) {
+          setConfigs(Array.isArray(data) ? data : []);
+          setUsageByConfigId(buildConfigUsageMap(usageData));
+          setGrantSummaries(summaries || {});
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -114,7 +148,7 @@ export default function AiConfigView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAdmin]);
 
   const currentProviderMeta =
     PROVIDERS.find((p) => p.value === form.provider) || PROVIDERS[0];
@@ -142,6 +176,7 @@ export default function AiConfigView() {
       baseUrl: cfg.baseUrl || '',
       apiKey: '',
       defaultModel: cfg.defaultModel || '',
+      monthlyTokenLimit: cfg.monthlyTokenLimit != null ? String(cfg.monthlyTokenLimit) : '',
       active: cfg.active ?? true,
       isDefault: cfg.isDefault ?? false,
     });
@@ -185,12 +220,25 @@ export default function AiConfigView() {
     setSuccess('');
     setSaving(true);
     try {
+      const rawLimit = String(form.monthlyTokenLimit ?? '').trim();
+      let parsedMonthlyLimit = null;
+      if (rawLimit !== '') {
+        const num = Number(rawLimit);
+        if (!Number.isFinite(num) || num < 0) {
+          setError('Miesięczny limit tokenów musi być liczbą całkowitą >= 0 (lub pusty).');
+          setSaving(false);
+          return;
+        }
+        parsedMonthlyLimit = Math.floor(num);
+      }
+
       const payload = {
         name: form.name.trim(),
         provider: form.provider,
         baseUrl: form.baseUrl.trim() || null,
         apiKey: form.apiKey.trim() || null,
         defaultModel: form.defaultModel.trim() || null,
+        monthlyTokenLimit: parsedMonthlyLimit,
         active: form.active,
         isDefault: form.isDefault,
       };
@@ -199,6 +247,7 @@ export default function AiConfigView() {
         setSuccess(`Zaktualizowano konfigurację AI "${payload.name}".`);
       } else {
         await createAiConfig(payload);
+        await loadMyPermissions().catch(() => null);
         setSuccess(`Dodano nową konfigurację AI "${payload.name}".`);
       }
       resetForm();
@@ -244,7 +293,6 @@ export default function AiConfigView() {
         setSuccess('');
         try {
           await deleteAiConfig(cfg.id);
-          removeResourceAccess(RESOURCE_TYPES.AI, cfg.id);
           if (editingId === cfg.id) {
             resetForm();
           }
@@ -289,9 +337,9 @@ export default function AiConfigView() {
         resourceTypeLabel="Konfiguracja AI"
         resourceId={accessModalConfig?.id}
         resourceName={accessModalConfig?.name}
-        usageHint="Wybierz, które role mogą korzystać z tej konfiguracji i klucza API w modułach AI aplikacji."
+        usageHint="Wybierz, które role, grupy lub użytkownicy mogą korzystać z tej konfiguracji i klucza API w modułach AI aplikacji."
         onClose={() => setAccessModalConfig(null)}
-        onSaved={() => setAccessTick((t) => t + 1)}
+        onSaved={() => loadConfigs()}
       />
 
       {inspectedModelsModal && (
@@ -416,6 +464,7 @@ export default function AiConfigView() {
         </div>
       )}
 
+      {(canCreate || (canEdit && editingId !== null)) && (
       <form
         onSubmit={handleSubmit}
         className="bg-white p-5 rounded-xl border border-blue-200 space-y-4 shadow-xs"
@@ -505,7 +554,7 @@ export default function AiConfigView() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          <div className="md:col-span-6">
+          <div className="md:col-span-4">
             <div className="flex items-center justify-between gap-2 mb-1">
               <label className="block text-xs font-bold uppercase">
                 Domyślny model {models.length > 0 ? `(pobrano: ${models.length})` : ''}
@@ -553,6 +602,21 @@ export default function AiConfigView() {
           </div>
 
           <div className="md:col-span-3">
+            <label className="block text-xs font-bold uppercase mb-1">
+              Miesięczny limit tokenów (opcjonalnie)
+            </label>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={form.monthlyTokenLimit}
+              onChange={(e) => setForm({ ...form, monthlyTokenLimit: e.target.value })}
+              placeholder="Puste = bez limitu"
+              className="w-full px-3 py-2 border border-blue-300 rounded-lg bg-white text-sm text-black font-mono"
+            />
+          </div>
+
+          <div className="md:col-span-2">
             <button
               type="button"
               disabled={fetchingModels}
@@ -560,7 +624,7 @@ export default function AiConfigView() {
               className="w-full flex items-center justify-center gap-1.5 py-2 px-3 bg-blue-50 hover:bg-blue-100 border border-blue-400 text-black font-extrabold rounded-lg text-xs cursor-pointer disabled:opacity-60"
             >
               <RefreshCw size={15} className={fetchingModels ? 'animate-spin' : ''} />
-              {fetchingModels ? 'Pobieranie...' : 'Pobierz dostępne modele'}
+              {fetchingModels ? 'Pobieranie...' : 'Pobierz modele'}
             </button>
           </div>
 
@@ -611,6 +675,7 @@ export default function AiConfigView() {
           )}
         </div>
       </form>
+      )}
 
       <div className="bg-white rounded-xl border border-blue-200 overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
@@ -642,6 +707,7 @@ export default function AiConfigView() {
                   </div>
                 </th>
                 <th className="p-3.5 font-bold">Zamaskowany klucz</th>
+                <th className="p-3.5 font-bold">Zużycie / Limit (mies.)</th>
                 <th
                   onClick={() => toggleSort('active')}
                   className="p-3.5 font-bold cursor-pointer hover:bg-blue-700"
@@ -656,19 +722,29 @@ export default function AiConfigView() {
             <tbody className="divide-y divide-blue-100">
               {loading ? (
                 <tr>
-                  <td colSpan="6" className="p-6 text-center font-medium text-black">
+                  <td colSpan="7" className="p-6 text-center font-medium text-black">
                     Ładowanie konfiguracji AI...
                   </td>
                 </tr>
               ) : sortedConfigs.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="p-6 text-center font-medium text-black">
+                  <td colSpan="7" className="p-6 text-center font-medium text-black">
                     Brak zapisanych konfiguracji AI. Dodaj pierwszą konfigurację w formularzu powyżej.
                   </td>
                 </tr>
               ) : (
                 sortedConfigs.map((cfg) => {
-                  const accessSummary = getResourceAccessSummary(RESOURCE_TYPES.AI, cfg.id);
+                  const grantSummary = grantSummaries[cfg.id] || grantSummaries[String(cfg.id)];
+                  const grantCount = grantSummary?.totalCount || 0;
+                  const configUsage = usageByConfigId[cfg.id];
+                  const usedTokens = Number(configUsage?.monthlyTokensUsed ?? 0);
+                  const limitTokens = cfg.monthlyTokenLimit != null ? Number(cfg.monthlyTokenLimit) : null;
+                  const isLimitExceeded = limitTokens != null && usedTokens >= limitTokens;
+                  const isNearLimit =
+                    limitTokens != null &&
+                    limitTokens > 0 &&
+                    !isLimitExceeded &&
+                    usedTokens / limitTokens >= 0.8;
                   return (
                   <tr key={cfg.id} className="hover:bg-blue-50/40">
                     <td className="p-3.5">
@@ -697,6 +773,28 @@ export default function AiConfigView() {
                     <td className="p-3.5 font-mono text-xs text-black">
                       {cfg.hasApiKey ? cfg.apiKeyMasked : 'Brak klucza'}
                     </td>
+                    <td className="p-3.5 text-xs">
+                      {limitTokens != null ? (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono font-bold border ${
+                            isLimitExceeded
+                              ? 'bg-red-100 border-red-600 text-black'
+                              : isNearLimit
+                              ? 'bg-amber-100 border-amber-600 text-black'
+                              : 'bg-blue-50 border-blue-300 text-black'
+                          }`}
+                        >
+                          {usedTokens.toLocaleString('pl-PL')} / {limitTokens.toLocaleString('pl-PL')} tok.
+                        </span>
+                      ) : (
+                        <div className="font-mono text-black">
+                          <span className="font-bold">{usedTokens.toLocaleString('pl-PL')} tok.</span>
+                          <span className="block text-[11px] font-sans font-semibold text-slate-500">
+                            bez limitu
+                          </span>
+                        </div>
+                      )}
+                    </td>
                     <td className="p-3.5">
                       <span
                         className={`inline-flex px-2.5 py-1 rounded-lg text-[11px] font-extrabold border ${
@@ -710,28 +808,30 @@ export default function AiConfigView() {
                     </td>
                     <td className="p-3.5 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setAccessModalConfig(cfg)}
-                          title="Ustaw, które role mają dostęp do tej konfiguracji AI"
-                          className={`flex items-center gap-1 px-3 py-1.5 border rounded-lg font-bold text-xs cursor-pointer transition ${
-                            accessSummary.isRestricted
-                              ? 'bg-amber-100 hover:bg-amber-200 border-amber-600 text-black'
-                              : 'bg-white border-blue-400 hover:bg-blue-50 text-black'
-                          }`}
-                        >
-                          <Shield size={14} />
-                          {accessSummary.isRestricted
-                            ? `Dostęp (${accessSummary.allowedCount}/${accessSummary.totalRoles})`
-                            : 'Dostęp'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleEdit(cfg)}
-                          className="flex items-center gap-1 px-3 py-1.5 bg-white border border-blue-400 hover:bg-blue-50 text-black rounded-lg font-bold text-xs cursor-pointer"
-                        >
-                          <Pencil size={14} /> Edytuj
-                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setAccessModalConfig(cfg)}
+                            title="Ustaw, które role, grupy i użytkownicy mają dostęp do tej konfiguracji AI"
+                            className={`flex items-center gap-1 px-3 py-1.5 border rounded-lg font-bold text-xs cursor-pointer transition ${
+                              grantCount > 0
+                                ? 'bg-amber-100 hover:bg-amber-200 border-amber-600 text-black'
+                                : 'bg-white border-blue-400 hover:bg-blue-50 text-black'
+                            }`}
+                          >
+                            <Shield size={14} />
+                            {grantCount > 0 ? `Dostęp (${grantCount})` : 'Dostęp'}
+                          </button>
+                        )}
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(cfg)}
+                            className="flex items-center gap-1 px-3 py-1.5 bg-white border border-blue-400 hover:bg-blue-50 text-black rounded-lg font-bold text-xs cursor-pointer"
+                          >
+                            <Pencil size={14} /> Edytuj
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={testingId === cfg.id}
@@ -745,13 +845,15 @@ export default function AiConfigView() {
                           )}
                           {testingId === cfg.id ? 'Pobieranie...' : 'Testuj / Modele'}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleConfirmDelete(cfg)}
-                          className="flex items-center gap-1 px-3 py-1.5 bg-white border border-red-400 hover:bg-red-50 text-black rounded-lg font-bold text-xs cursor-pointer"
-                        >
-                          <Trash2 size={14} /> Usuń
-                        </button>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => handleConfirmDelete(cfg)}
+                            className="flex items-center gap-1 px-3 py-1.5 bg-white border border-red-400 hover:bg-red-50 text-black rounded-lg font-bold text-xs cursor-pointer"
+                          >
+                            <Trash2 size={14} /> Usuń
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

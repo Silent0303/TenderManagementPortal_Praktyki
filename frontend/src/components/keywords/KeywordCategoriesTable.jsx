@@ -1,5 +1,4 @@
 import { ArrowUpDown, Check, Palette, Pencil, Settings, Shield, Trash2, X } from 'lucide-react';
-import { RESOURCE_TYPES, getResourceAccessSummary } from '../../rolesStore';
 import { parseKeywordsString } from './keywordUtils';
 import { getCategoryHighlightStyle } from './categoryColorPresets';
 
@@ -26,6 +25,9 @@ export default function KeywordCategoriesTable({
   onSelectKeyword,
   onConfirmDeleteCategory,
   onToggleSort,
+  grantSummaries = {},
+  canEdit = true,
+  canDelete = true,
 }) {
   return (
     <div className="bg-white rounded-xl border border-blue-200 overflow-visible shadow-xs">
@@ -65,7 +67,8 @@ export default function KeywordCategoriesTable({
               const isEditingName = editingCatId === cat.id;
               const isAddingWords = addingWordCatId === cat.id;
               const isBulkMenuOpen = openBulkMenuCatId === cat.id;
-              const accessSummary = getResourceAccessSummary(RESOURCE_TYPES.KEYWORD, cat.id);
+              const grantSummary = grantSummaries[cat.id] || grantSummaries[String(cat.id)];
+              const grantCount = grantSummary?.totalCount || 0;
 
               return (
                 <tr key={cat.id} className="hover:bg-blue-50/40">
@@ -136,7 +139,8 @@ export default function KeywordCategoriesTable({
                           <button
                             key={idx}
                             type="button"
-                            onClick={() => onSelectKeyword(cat, idx, kw)}
+                            disabled={!onSelectKeyword}
+                            onClick={() => onSelectKeyword && onSelectKeyword(cat, idx, kw)}
                             title={
                               isExcludedWildcard
                                 ? 'Wykluczone + Odmiana końcówek (WYKLUCZ*)'
@@ -144,9 +148,13 @@ export default function KeywordCategoriesTable({
                                 ? 'Słowo wykluczające'
                                 : kw.isWildcard
                                 ? 'Odmiana końcówek (Wildcard *) — dopasowuje różne końcówki'
-                                : 'Kliknij, aby skonfigurować'
+                                : onSelectKeyword
+                                ? 'Kliknij, aby skonfigurować'
+                                : ''
                             }
-                            className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border-2 transition transform active:scale-95 cursor-pointer ${badgeStyle}`}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border-2 transition ${
+                              onSelectKeyword ? 'transform active:scale-95 cursor-pointer' : 'cursor-default'
+                            } ${badgeStyle}`}
                           >
                             {isExcludedWildcard
                               ? `${kw.word} (WYKLUCZ*)`
@@ -157,13 +165,15 @@ export default function KeywordCategoriesTable({
                         );
                       })}
 
-                      <button
-                        type="button"
-                        onClick={() => onToggleAddWords(cat.id)}
-                        className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white border border-dashed border-blue-500 hover:bg-blue-50 text-black cursor-pointer"
-                      >
-                        + Dodaj słowo
-                      </button>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleAddWords(cat.id)}
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white border border-dashed border-blue-500 hover:bg-blue-50 text-black cursor-pointer"
+                        >
+                          + Dodaj słowo
+                        </button>
+                      )}
                     </div>
 
                     {isAddingWords && (
@@ -195,72 +205,74 @@ export default function KeywordCategoriesTable({
 
                   <td className="p-3.5 text-right whitespace-nowrap align-top">
                     <div className="flex items-center justify-end gap-2">
-                      <div className="relative" data-bulk-menu>
-                        <button
-                          type="button"
-                          onClick={() => onToggleBulkMenu(cat.id)}
-                          title="Zbiorczo ustaw tryb dla słów w tej kategorii"
-                          className={`p-1.5 rounded-lg border transition cursor-pointer ${
-                            isBulkMenuOpen
-                              ? 'bg-blue-600 border-blue-800 text-white'
-                              : 'bg-white border-blue-400 hover:bg-blue-50 text-black'
-                          }`}
-                        >
-                          <Settings size={15} />
-                        </button>
+                      {canEdit && (
+                        <div className="relative" data-bulk-menu>
+                          <button
+                            type="button"
+                            onClick={() => onToggleBulkMenu(cat.id)}
+                            title="Zbiorczo ustaw tryb dla słów w tej kategorii"
+                            className={`p-1.5 rounded-lg border transition cursor-pointer ${
+                              isBulkMenuOpen
+                                ? 'bg-blue-600 border-blue-800 text-white'
+                                : 'bg-white border-blue-400 hover:bg-blue-50 text-black'
+                            }`}
+                          >
+                            <Settings size={15} />
+                          </button>
 
-                        {isBulkMenuOpen && (
-                          <div className="absolute right-0 top-full mt-1.5 w-56 bg-white rounded-xl border-2 border-blue-600 shadow-xl z-40 p-1.5 text-left space-y-1">
-                            <div className="px-2.5 py-1 text-[10px] font-extrabold uppercase text-blue-700 border-b border-blue-100">
-                              Ustaw słowa w kategorii jako:
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => onBulkUpdate(cat, 'NEUTRAL')}
-                              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-extrabold text-black hover:bg-blue-50 cursor-pointer"
-                            >
-                              <span className="w-3 h-3 rounded-full bg-white border-2 border-blue-500 shrink-0" />
-                              Neutralne (wszystkie)
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onBulkUpdate(cat, 'WILDCARD')}
-                              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-extrabold text-black hover:bg-purple-50 cursor-pointer"
-                            >
-                              <span className="w-3 h-3 rounded-full bg-purple-300 border-2 border-purple-800 shrink-0" />
-                              Wildcards (tylko z *)
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onBulkUpdate(cat, 'EXCLUDED')}
-                              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-extrabold text-black hover:bg-red-50 cursor-pointer"
-                            >
-                              <span className="w-3 h-3 rounded-full bg-red-400 border-2 border-red-800 shrink-0" />
-                              Wykluczone (wszystkie)
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onBulkUpdate(cat, 'EXCLUDED_WILDCARD')}
-                              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-extrabold text-black hover:bg-rose-50 cursor-pointer"
-                            >
-                              <span className="w-3 h-3 rounded-full bg-rose-900 border-2 border-rose-950 shrink-0" />
-                              WYKLUCZ* (tylko z *)
-                            </button>
-                            {onOpenAccess && (
-                              <div className="pt-1 mt-1 border-t border-blue-100">
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenAccess(cat)}
-                                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-extrabold text-black hover:bg-amber-50 cursor-pointer"
-                                >
-                                  <Shield size={13} className="text-blue-700 shrink-0" />
-                                  Dostęp dla ról...
-                                </button>
+                          {isBulkMenuOpen && (
+                            <div className="absolute right-0 top-full mt-1.5 w-56 bg-white rounded-xl border-2 border-blue-600 shadow-xl z-40 p-1.5 text-left space-y-1">
+                              <div className="px-2.5 py-1 text-[10px] font-extrabold uppercase text-blue-700 border-b border-blue-100">
+                                Ustaw słowa w kategorii jako:
                               </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
+                              <button
+                                type="button"
+                                onClick={() => onBulkUpdate(cat, 'NEUTRAL')}
+                                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-extrabold text-black hover:bg-blue-50 cursor-pointer"
+                              >
+                                <span className="w-3 h-3 rounded-full bg-white border-2 border-blue-500 shrink-0" />
+                                Neutralne (wszystkie)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onBulkUpdate(cat, 'WILDCARD')}
+                                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-extrabold text-black hover:bg-purple-50 cursor-pointer"
+                              >
+                                <span className="w-3 h-3 rounded-full bg-purple-300 border-2 border-purple-800 shrink-0" />
+                                Wildcards (tylko z *)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onBulkUpdate(cat, 'EXCLUDED')}
+                                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-extrabold text-black hover:bg-red-50 cursor-pointer"
+                              >
+                                <span className="w-3 h-3 rounded-full bg-red-400 border-2 border-red-800 shrink-0" />
+                                Wykluczone (wszystkie)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onBulkUpdate(cat, 'EXCLUDED_WILDCARD')}
+                                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-extrabold text-black hover:bg-rose-50 cursor-pointer"
+                              >
+                                <span className="w-3 h-3 rounded-full bg-rose-900 border-2 border-rose-950 shrink-0" />
+                                WYKLUCZ* (tylko z *)
+                              </button>
+                              {onOpenAccess && (
+                                <div className="pt-1 mt-1 border-t border-blue-100">
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenAccess(cat)}
+                                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-extrabold text-black hover:bg-amber-50 cursor-pointer"
+                                  >
+                                    <Shield size={13} className="text-blue-700 shrink-0" />
+                                    Dostęp dla ról/grup...
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {onOpenColor && (
                         <button
@@ -281,34 +293,36 @@ export default function KeywordCategoriesTable({
                         <button
                           type="button"
                           onClick={() => onOpenAccess(cat)}
-                          title="Ustaw, które role mają dostęp do tej kategorii słów kluczowych"
+                          title="Ustaw, które role, grupy i użytkownicy mają dostęp do tej kategorii"
                           className={`flex items-center gap-1 px-3 py-1.5 border rounded-lg font-bold text-xs cursor-pointer transition ${
-                            accessSummary.isRestricted
+                            grantCount > 0
                               ? 'bg-amber-100 hover:bg-amber-200 border-amber-600 text-black'
                               : 'bg-white border-blue-400 hover:bg-blue-50 text-black'
                           }`}
                         >
                           <Shield size={14} />
-                          {accessSummary.isRestricted
-                            ? `Dostęp (${accessSummary.allowedCount}/${accessSummary.totalRoles})`
-                            : 'Dostęp'}
+                          {grantCount > 0 ? `Dostęp (${grantCount})` : 'Dostęp'}
                         </button>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => onStartEditName(cat)}
-                        className="flex items-center gap-1 px-3 py-1.5 bg-white border border-blue-400 hover:bg-blue-50 text-black rounded-lg font-bold text-xs cursor-pointer"
-                      >
-                        <Pencil size={14} /> Nazwa
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onConfirmDeleteCategory(cat)}
-                        className="flex items-center gap-1 px-3 py-1.5 bg-white border border-blue-300 hover:bg-red-50 text-black rounded-lg font-bold text-xs cursor-pointer"
-                      >
-                        <Trash2 size={14} /> Usuń
-                      </button>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => onStartEditName(cat)}
+                          className="flex items-center gap-1 px-3 py-1.5 bg-white border border-blue-400 hover:bg-blue-50 text-black rounded-lg font-bold text-xs cursor-pointer"
+                        >
+                          <Pencil size={14} /> Nazwa
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => onConfirmDeleteCategory(cat)}
+                          className="flex items-center gap-1 px-3 py-1.5 bg-white border border-blue-300 hover:bg-red-50 text-black rounded-lg font-bold text-xs cursor-pointer"
+                        >
+                          <Trash2 size={14} /> Usuń
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
