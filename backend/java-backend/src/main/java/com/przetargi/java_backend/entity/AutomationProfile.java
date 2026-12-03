@@ -32,9 +32,6 @@ public class AutomationProfile {
     @Column(name = "interval_minutes")
     private Integer intervalMinutes = 60;
 
-    @Column(name = "cron_days", length = 50)
-    private String cronDays = "1,2,3,4,5";
-
     @Column(name = "smtp_account_id")
     private Long smtpAccountId;
 
@@ -91,9 +88,6 @@ public class AutomationProfile {
 
     public Integer getIntervalMinutes() { return intervalMinutes; }
     public void setIntervalMinutes(Integer intervalMinutes) { this.intervalMinutes = intervalMinutes; }
-
-    public String getCronDays() { return cronDays; }
-    public void setCronDays(String cronDays) { this.cronDays = cronDays; }
 
     public Long getSmtpAccountId() { return smtpAccountId; }
     public void setSmtpAccountId(Long smtpAccountId) { this.smtpAccountId = smtpAccountId; }

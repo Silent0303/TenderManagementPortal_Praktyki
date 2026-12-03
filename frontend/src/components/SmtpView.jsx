@@ -10,6 +10,14 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useSort } from '../hooks/useSort';
 import { Mail, Save, Trash2, Pencil, Plus, ArrowUpDown, Shield } from 'lucide-react';
 
+async function loadSmtpBundle(isAdmin) {
+  const [accounts, summaries] = await Promise.all([
+    getSmtpAccounts(),
+    isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.SMTP).catch(() => ({})) : Promise.resolve({}),
+  ]);
+  return { accounts, summaries: summaries || {} };
+}
+
 export default function SmtpView() {
   const { isAdmin, hasAction } = useUserPermissions();
   const canManage = hasAction(RESOURCE_TYPES.SMTP, 'manage');
@@ -35,12 +43,9 @@ export default function SmtpView() {
 
   const fetchSmtpAccounts = useCallback(async () => {
     try {
-      const [accounts, summaries] = await Promise.all([
-        getSmtpAccounts(),
-        isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.SMTP).catch(() => ({})) : Promise.resolve({}),
-      ]);
+      const { accounts, summaries } = await loadSmtpBundle(isAdmin);
       setSmtpAccounts(accounts);
-      setGrantSummaries(summaries || {});
+      setGrantSummaries(summaries);
     } catch (err) {
       console.error('Błąd pobierania kont SMTP:', err);
     }
@@ -48,14 +53,11 @@ export default function SmtpView() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      getSmtpAccounts(),
-      isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.SMTP).catch(() => ({})) : Promise.resolve({}),
-    ])
-      .then(([accounts, summaries]) => {
+    loadSmtpBundle(isAdmin)
+      .then(({ accounts, summaries }) => {
         if (!cancelled) {
           setSmtpAccounts(accounts);
-          setGrantSummaries(summaries || {});
+          setGrantSummaries(summaries);
         }
       })
       .catch((err) => {

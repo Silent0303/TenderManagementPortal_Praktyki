@@ -37,8 +37,6 @@ import { getRuns } from '../services/automationApi';
 import { fetchAiModels, getAiConfigs } from '../services/aiApi';
 import { getKeywordCategories } from '../services/keywordsApi';
 import { updateTenderStatus } from '../services/tendersApi';
-import { RESOURCE_TYPES } from '../rolesStore';
-import { useAccessibleResources } from '../hooks/useAccessibleResources';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useNowTick } from '../hooks/usePolling';
 import { formatDateTimePl } from './tenders/tenderUtils';
@@ -180,7 +178,7 @@ function TokenUsageStrip({ usage }) {
 
 export default function AiAnalysisView() {
   const [runs, setRuns] = useState([]);
-  const [allAiConfigs, setAllAiConfigs] = useState([]);
+  const [aiConfigs, setAiConfigs] = useState([]);
   const [categories, setCategories] = useState([]);
   const [history, setHistory] = useState([]);
   const [usageStatus, setUsageStatus] = useState(null);
@@ -221,10 +219,9 @@ export default function AiAnalysisView() {
   const { confirmDialog, openConfirm, closeConfirm } = useConfirmDialog();
   const nowMs = useNowTick(60000);
 
-  const accessibleAiConfigs = useAccessibleResources(RESOURCE_TYPES.AI, allAiConfigs);
   const activeAiConfigs = useMemo(
-    () => accessibleAiConfigs.filter((c) => c.active !== false),
-    [accessibleAiConfigs]
+    () => aiConfigs.filter((c) => c.active !== false),
+    [aiConfigs]
   );
 
   const applyDefaultSelectionForAnalysis = useCallback((detail) => {
@@ -269,7 +266,7 @@ export default function AiAnalysisView() {
         if (cancelled) return;
         const nonEmptyRuns = (runsData || []).filter((r) => (r.savedCount ?? 0) > 0);
         setRuns(runsData || []);
-        setAllAiConfigs(configsData || []);
+        setAiConfigs(configsData || []);
         setCategories(catsData || []);
         setHistory(historyData || []);
         setUsageStatus(usageData);

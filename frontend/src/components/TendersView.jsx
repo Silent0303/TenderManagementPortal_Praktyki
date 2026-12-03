@@ -31,6 +31,15 @@ const INITIAL_FILTERS = {
 
 const getTenderSortValue = (t, key) => (key === 'source' ? getTenderSource(t) : (t[key] ?? ''));
 
+async function loadTendersBundle() {
+  const [tendersData, kwData, epData] = await Promise.all([
+    getTenders({ page: 0, size: 1000 }),
+    getKeywordCategories().catch(() => []),
+    getSearchSources().catch(() => []),
+  ]);
+  return { tendersData, kwData, epData };
+}
+
 export default function TendersView() {
   const [allTenders, setAllTenders] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -46,11 +55,7 @@ export default function TendersView() {
 
   const fetchTendersAndMeta = useCallback(async () => {
     try {
-      const [tendersData, kwData, epData] = await Promise.all([
-        getTenders({ page: 0, size: 1000 }),
-        getKeywordCategories().catch(() => []),
-        getSearchSources().catch(() => []),
-      ]);
+      const { tendersData, kwData, epData } = await loadTendersBundle();
       setAllTenders(tendersData);
       setCategories(kwData);
       setEndpoints(epData);
@@ -61,12 +66,8 @@ export default function TendersView() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      getTenders({ page: 0, size: 1000 }),
-      getKeywordCategories().catch(() => []),
-      getSearchSources().catch(() => []),
-    ])
-      .then(([tendersData, kwData, epData]) => {
+    loadTendersBundle()
+      .then(({ tendersData, kwData, epData }) => {
         if (cancelled) return;
         setAllTenders(tendersData);
         setCategories(kwData);

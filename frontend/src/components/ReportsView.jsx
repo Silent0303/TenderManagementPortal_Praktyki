@@ -15,8 +15,6 @@ import {
   sendRunsEmail,
   updateNotificationPreferences,
 } from '../services/automationApi';
-import { RESOURCE_TYPES } from '../rolesStore';
-import { useAccessibleResources } from '../hooks/useAccessibleResources';
 import { useSort } from '../hooks/useSort';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { usePolling } from '../hooks/usePolling';
@@ -24,9 +22,28 @@ import { usePolling } from '../hooks/usePolling';
 const getRunSortValue = (r, key) =>
   key === 'userSeqNo' ? (r.userSeqNo ?? r.id ?? 0) : (r[key] ?? '');
 
+async function loadReportsBundle(includePrefs = false) {
+  const [runsData, smtpData, prefs] = await Promise.all([
+    getRuns().catch(() => []),
+    getSmtpAccounts().catch(() => []),
+    includePrefs ? getNotificationPreferences().catch(() => null) : Promise.resolve(null),
+  ]);
+  return { runsData, smtpData, prefs };
+}
+
+function syncUnreadRuns(runsData, alwaysNotify = false) {
+  if (runsData.some((r) => r.isRead === false)) {
+    markAllRunsRead()
+      .then(() => window.dispatchEvent(new Event('reportsUpdated')))
+      .catch(() => {});
+  } else if (alwaysNotify) {
+    window.dispatchEvent(new Event('reportsUpdated'));
+  }
+}
+
 export default function ReportsView() {
   const [runs, setRuns] = useState([]);
-  const [allSmtpAccounts, setAllSmtpAccounts] = useState([]);
+  const [smtpAccounts, setSmtpAccounts] = useState([]);
   const [selectedRunIds, setSelectedRunIds] = useState([]);
   const [manualEmails, setManualEmails] = useState('');
   const [manualSmtpId, setManualSmtpId] = useState('');
@@ -43,8 +60,6 @@ export default function ReportsView() {
     getRunSortValue
   );
 
-  const smtpAccounts = useAccessibleResources(RESOURCE_TYPES.SMTP, allSmtpAccounts);
-
   const effectiveManualSmtpId =
     manualSmtpId && smtpAccounts.some((acc) => String(acc.id) === String(manualSmtpId))
       ? manualSmtpId
@@ -52,19 +67,10 @@ export default function ReportsView() {
 
   const fetchReportsData = useCallback(async () => {
     try {
-      const [runsData, smtpData] = await Promise.all([
-        getRuns().catch(() => []),
-        getSmtpAccounts().catch(() => []),
-      ]);
+      const { runsData, smtpData } = await loadReportsBundle(false);
       setRuns(runsData);
-      setAllSmtpAccounts(smtpData);
-      if (runsData.some((r) => r.isRead === false)) {
-        markAllRunsRead()
-          .then(() => window.dispatchEvent(new Event('reportsUpdated')))
-          .catch(() => {});
-      } else {
-        window.dispatchEvent(new Event('reportsUpdated'));
-      }
+      setSmtpAccounts(smtpData);
+      syncUnreadRuns(runsData, true);
     } catch (err) {
       console.error('Błąd pobierania raportów:', err);
     }
@@ -74,11 +80,7 @@ export default function ReportsView() {
     try {
       const data = await getRuns();
       setRuns(data);
-      if (data.some((r) => r.isRead === false)) {
-        markAllRunsRead()
-          .then(() => window.dispatchEvent(new Event('reportsUpdated')))
-          .catch(() => {});
-      }
+      syncUnreadRuns(data, false);
     } catch {
       // Ciche odświeżanie w tle co 10s
     }
@@ -86,23 +88,15 @@ export default function ReportsView() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      getRuns().catch(() => []),
-      getSmtpAccounts().catch(() => []),
-      getNotificationPreferences().catch(() => null),
-    ])
-      .then(([runsData, smtpData, prefs]) => {
+    loadReportsBundle(true)
+      .then(({ runsData, smtpData, prefs }) => {
         if (cancelled) return;
         setRuns(runsData);
-        setAllSmtpAccounts(smtpData);
+        setSmtpAccounts(smtpData);
         if (prefs && typeof prefs.sharedReportsEnabled === 'boolean') {
           setNotificationsEnabled(prefs.sharedReportsEnabled);
         }
-        if (runsData.some((r) => r.isRead === false)) {
-          markAllRunsRead()
-            .then(() => window.dispatchEvent(new Event('reportsUpdated')))
-            .catch(() => {});
-        }
+        syncUnreadRuns(runsData, false);
       })
       .catch((err) => {
         console.error('Błąd pobierania raportów:', err);

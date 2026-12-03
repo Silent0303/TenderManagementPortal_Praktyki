@@ -22,7 +22,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
-    private final ApiKeyAuthFilter apiKeyAuthFilter;
     private final JwtAuthenticationFilter jwtAuthFilter;
 
     @Bean
@@ -35,8 +34,6 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Endpointy publiczne
                 .requestMatchers("/api/auth/**").permitAll()
-                // Wewnętrzny ingestion z Pythona
-                .requestMatchers("/api/internal/**").permitAll()
                 // Endpointy API (granularne uprawnienia egzekwowane przez PermissionService)
                 .requestMatchers("/api/admin/endpoints/**").authenticated()
                 // Panel admina (role, użytkownicy, backup i pozostałe endpointy /api/admin/**)
@@ -44,7 +41,6 @@ public class SecurityConfig {
                 // Reszta wymaga uwierzytelnienia
                 .anyRequest().authenticated()
             )
-            .addFilterBefore(apiKeyAuthFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

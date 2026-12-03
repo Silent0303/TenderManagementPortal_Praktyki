@@ -1,4 +1,3 @@
-import base64
 import smtplib
 from email.message import EmailMessage
 from typing import List, Optional
@@ -18,20 +17,19 @@ def send_excel_email(
     if not emails:
         raise HTTPException(status_code=400, detail="Podaj przynajmniej jeden adres e-mail.")
 
-    excel_bytes = build_excel_bytes(tenders)
-    b64 = base64.b64encode(excel_bytes).decode("ascii")
     filename = build_dated_filename()
 
     if not smtp_cfg or not smtp_cfg.host or not smtp_cfg.username or not smtp_cfg.password:
         return {
             "sent": False,
             "filename": filename,
-            "base64": b64,
             "message": (
                 f"Wygenerowano plik {filename} ({len(tenders)} przetargów) dla: {', '.join(emails)}. "
                 "Aby wysłać wiadomość przez serwer pocztowy, uzupełnij dane w Konfiguracji SMTP."
             ),
         }
+
+    excel_bytes = build_excel_bytes(tenders)
 
     try:
         msg = EmailMessage()
@@ -59,7 +57,6 @@ def send_excel_email(
         return {
             "sent": True,
             "filename": filename,
-            "base64": b64,
             "message": f"Wysłano plik {filename} ({len(tenders)} przetargów) na adresy: {', '.join(emails)}.",
         }
     except Exception as exc:

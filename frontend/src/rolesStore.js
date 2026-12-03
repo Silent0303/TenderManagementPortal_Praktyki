@@ -173,12 +173,3 @@ export function canViewResourceTab(resourceType) {
   const perms = getResourcePermissions(resourceType);
   return Boolean(perms.view || perms.manage);
 }
-
-export function filterAccessibleResources(resourceType, items) {
-  if (!Array.isArray(items)) return [];
-  if (!permissionsState || permissionsState.isAdmin) return items;
-  const norm = normalizeResourceType(resourceType);
-  if (permissionsState.allVisibleByType?.[norm]) return items;
-  const allowedSet = new Set((permissionsState.accessibleResourceIds?.[norm] || []).map(Number));
-  return items.filter((item) => item?.id != null && allowedSet.has(Number(item.id)));
-}

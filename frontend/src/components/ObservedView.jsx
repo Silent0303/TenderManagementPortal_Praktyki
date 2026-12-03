@@ -23,6 +23,14 @@ import { getKeywordCategories } from '../services/keywordsApi';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useNowTick, usePolling } from '../hooks/usePolling';
 
+async function loadObservedBundle() {
+  const [obsData, kwData] = await Promise.all([
+    getObservedTenders(),
+    getKeywordCategories().catch(() => []),
+  ]);
+  return { obsData, kwData };
+}
+
 export default function ObservedView() {
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -54,10 +62,7 @@ export default function ObservedView() {
 
   const fetchObserved = useCallback(async () => {
     try {
-      const [obsData, kwData] = await Promise.all([
-        getObservedTenders(),
-        getKeywordCategories().catch(() => []),
-      ]);
+      const { obsData, kwData } = await loadObservedBundle();
       setItems(obsData);
       setCategories(kwData);
     } catch (err) {
@@ -67,8 +72,8 @@ export default function ObservedView() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([getObservedTenders(), getKeywordCategories().catch(() => [])])
-      .then(([obsData, kwData]) => {
+    loadObservedBundle()
+      .then(({ obsData, kwData }) => {
         if (cancelled) return;
         setItems(obsData);
         setCategories(kwData);

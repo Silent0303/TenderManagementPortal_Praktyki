@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Layers, AlertCircle, X } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
 import AutomationProfileForm from './automation/AutomationProfileForm';
@@ -19,11 +19,19 @@ import {
 } from '../services/automationApi';
 import { getSearchSources } from '../services/endpointsApi';
 import { getKeywordCategories } from '../services/keywordsApi';
-import { RESOURCE_TYPES } from '../rolesStore';
-import { useAccessibleResources } from '../hooks/useAccessibleResources';
 import { useSort } from '../hooks/useSort';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { usePolling } from '../hooks/usePolling';
+
+async function loadAutomationBundle() {
+  const [profiles, smtpAccounts, endpoints, categories] = await Promise.all([
+    getProfiles().catch(() => []),
+    getSmtpAccounts().catch(() => []),
+    getSearchSources().catch(() => []),
+    getKeywordCategories().catch(() => []),
+  ]);
+  return { profiles, smtpAccounts, endpoints, categories };
+}
 
 export default function AutomationView() {
   const [profiles, setProfiles] = useState([]);
@@ -36,25 +44,6 @@ export default function AutomationView() {
   const [profileForm, setProfileForm] = useState(EMPTY_PROFILE_FORM);
   const [formError, setFormError] = useState('');
 
-  const accessibleEndpoints = useAccessibleResources(RESOURCE_TYPES.ENDPOINT, endpoints);
-  const accessibleCategories = useAccessibleResources(RESOURCE_TYPES.KEYWORD, categories);
-  const accessibleSmtpAccounts = useAccessibleResources(RESOURCE_TYPES.SMTP, smtpAccounts);
-
-  const effectiveProfileForm = useMemo(() => {
-    const allowedEp = new Set(accessibleEndpoints.map((e) => e.id));
-    const allowedCat = new Set(accessibleCategories.map((c) => c.id));
-    const allowedSmtp = new Set(accessibleSmtpAccounts.map((s) => String(s.id)));
-    return {
-      ...profileForm,
-      selectedEndpointIds: profileForm.selectedEndpointIds.filter((id) => allowedEp.has(id)),
-      selectedCategoryIds: profileForm.selectedCategoryIds.filter((id) => allowedCat.has(id)),
-      smtpAccountId:
-        profileForm.smtpAccountId && !allowedSmtp.has(String(profileForm.smtpAccountId))
-          ? ''
-          : profileForm.smtpAccountId,
-    };
-  }, [profileForm, accessibleEndpoints, accessibleCategories, accessibleSmtpAccounts]);
-
   const { confirmDialog, openConfirm, closeConfirm } = useConfirmDialog();
   const { toggleSort, sortedItems: sortedProfiles } = useSort(profiles, {
     key: 'id',
@@ -63,16 +52,11 @@ export default function AutomationView() {
 
   const fetchAll = useCallback(async () => {
     try {
-      const [profData, smtpData, epData, catData] = await Promise.all([
-        getProfiles().catch(() => []),
-        getSmtpAccounts().catch(() => []),
-        getSearchSources().catch(() => []),
-        getKeywordCategories().catch(() => []),
-      ]);
-      setProfiles(profData);
-      setSmtpAccounts(smtpData);
-      setEndpoints(epData);
-      setCategories(catData);
+      const data = await loadAutomationBundle();
+      setProfiles(data.profiles);
+      setSmtpAccounts(data.smtpAccounts);
+      setEndpoints(data.endpoints);
+      setCategories(data.categories);
     } catch (err) {
       console.error('Błąd pobierania danych profili automatyzacji:', err);
     }
@@ -89,18 +73,13 @@ export default function AutomationView() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      getProfiles().catch(() => []),
-      getSmtpAccounts().catch(() => []),
-      getSearchSources().catch(() => []),
-      getKeywordCategories().catch(() => []),
-    ])
-      .then(([profData, smtpData, epData, catData]) => {
+    loadAutomationBundle()
+      .then((data) => {
         if (cancelled) return;
-        setProfiles(profData);
-        setSmtpAccounts(smtpData);
-        setEndpoints(epData);
-        setCategories(catData);
+        setProfiles(data.profiles);
+        setSmtpAccounts(data.smtpAccounts);
+        setEndpoints(data.endpoints);
+        setCategories(data.categories);
       })
       .catch((err) => {
         console.error('Błąd pobierania danych profili automatyzacji:', err);
@@ -121,9 +100,9 @@ export default function AutomationView() {
     setFormError('');
     setEditingProfileId(p.id);
     const isInterval = (p.scheduleType || '').toUpperCase() === 'INTERVAL';
-    const allowedEp = new Set(accessibleEndpoints.map((e) => e.id));
-    const allowedCat = new Set(accessibleCategories.map((c) => c.id));
-    const allowedSmtp = new Set(accessibleSmtpAccounts.map((s) => String(s.id)));
+    const allowedEp = new Set(endpoints.map((e) => e.id));
+    const allowedCat = new Set(categories.map((c) => c.id));
+    const allowedSmtp = new Set(smtpAccounts.map((s) => String(s.id)));
     const nextSmtpId =
       p.smtpAccountId && allowedSmtp.has(String(p.smtpAccountId))
         ? String(p.smtpAccountId)
@@ -150,44 +129,44 @@ export default function AutomationView() {
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     setFormError('');
-    const usingQuery = Boolean(effectiveProfileForm.useCategoryQuery);
-    if (!effectiveProfileForm.name.trim() || effectiveProfileForm.selectedEndpointIds.length === 0) {
+    const usingQuery = Boolean(profileForm.useCategoryQuery);
+    if (!profileForm.name.trim() || profileForm.selectedEndpointIds.length === 0) {
       setFormError('Podaj nazwę profilu i zaznacz przynajmniej jeden endpoint.');
       return;
     }
 
     if (usingQuery) {
-      const check = parseCategoryQuery(effectiveProfileForm.categoryQuery, accessibleCategories);
+      const check = parseCategoryQuery(profileForm.categoryQuery, categories);
       if (!check.valid) {
         setFormError(check.error || 'Wpisz poprawne zapytanie kategorii.');
         return;
       }
-    } else if (effectiveProfileForm.selectedCategoryIds.length === 0) {
+    } else if (profileForm.selectedCategoryIds.length === 0) {
       setFormError('Zaznacz przynajmniej jedną kategorię słów kluczowych.');
       return;
     }
 
-    const serializedCategories = effectiveProfileForm.selectedCategoryIds
-      .map((id) => `${id}:${effectiveProfileForm.categoryModes[id] || 'OR'}`)
+    const serializedCategories = profileForm.selectedCategoryIds
+      .map((id) => `${id}:${profileForm.categoryModes[id] || 'OR'}`)
       .join(',');
 
-    const hasSmtp = Boolean(effectiveProfileForm.smtpAccountId);
+    const hasSmtp = Boolean(profileForm.smtpAccountId);
 
     const payload = {
-      name: effectiveProfileForm.name.trim(),
-      enabled: effectiveProfileForm.enabled,
-      scheduleType: effectiveProfileForm.scheduleType,
-      cronTime: effectiveProfileForm.cronTime.trim() || '8:00',
-      intervalMinutes: Math.max(1, Number(effectiveProfileForm.intervalMinutes) || 60),
+      name: profileForm.name.trim(),
+      enabled: profileForm.enabled,
+      scheduleType: profileForm.scheduleType,
+      cronTime: profileForm.cronTime.trim() || '8:00',
+      intervalMinutes: Math.max(1, Number(profileForm.intervalMinutes) || 60),
       matchMode: 'OR',
-      endpointIds: effectiveProfileForm.selectedEndpointIds.join(','),
+      endpointIds: profileForm.selectedEndpointIds.join(','),
       categoryIds: usingQuery ? '' : serializedCategories,
       useCategoryQuery: usingQuery,
-      categoryQuery: usingQuery ? effectiveProfileForm.categoryQuery.trim() : null,
-      recipientEmails: hasSmtp ? effectiveProfileForm.recipientEmails.trim() : '',
-      smtpAccountId: hasSmtp ? Number(effectiveProfileForm.smtpAccountId) : null,
-      notificationsEnabled: effectiveProfileForm.notificationsEnabled,
-      abortOnEndpointError: Boolean(effectiveProfileForm.abortOnEndpointError),
+      categoryQuery: usingQuery ? profileForm.categoryQuery.trim() : null,
+      recipientEmails: hasSmtp ? profileForm.recipientEmails.trim() : '',
+      smtpAccountId: hasSmtp ? Number(profileForm.smtpAccountId) : null,
+      notificationsEnabled: profileForm.notificationsEnabled,
+      abortOnEndpointError: Boolean(profileForm.abortOnEndpointError),
     };
 
     try {
@@ -318,12 +297,12 @@ export default function AutomationView() {
         )}
 
         <AutomationProfileForm
-          profileForm={effectiveProfileForm}
+          profileForm={profileForm}
           setProfileForm={setProfileForm}
           editingProfileId={editingProfileId}
-          endpoints={accessibleEndpoints}
-          categories={accessibleCategories}
-          smtpAccounts={accessibleSmtpAccounts}
+          endpoints={endpoints}
+          categories={categories}
+          smtpAccounts={smtpAccounts}
           onSubmit={handleSaveProfile}
         />
 

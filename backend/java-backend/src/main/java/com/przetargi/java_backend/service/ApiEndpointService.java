@@ -11,7 +11,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.time.OffsetDateTime;
 import java.util.List;
 
 @Service
@@ -44,11 +43,6 @@ public class ApiEndpointService {
     @Transactional(readOnly = true)
     public List<ApiEndpointDto> getAllOrdered() {
         return repository.findAllByOrderByIdAsc().stream().map(ApiEndpointDto::fromEntity).toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<ApiEndpointDto> getActiveEndpoints() {
-        return repository.findByIsActiveTrue().stream().map(ApiEndpointDto::fromEntity).toList();
     }
 
     @Transactional
@@ -157,15 +151,6 @@ public class ApiEndpointService {
     }
 
     @Transactional
-    public ApiEndpointDto toggleActive(Long id) {
-        ApiEndpoint endpoint = repository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Nie znaleziono endpointu o ID: " + id));
-
-        endpoint.setIsActive(!Boolean.TRUE.equals(endpoint.getIsActive()));
-        return ApiEndpointDto.fromEntity(repository.save(endpoint));
-    }
-
-    @Transactional
     public void deleteIfExists(Long id) {
         if (repository.existsById(id)) {
             repository.deleteById(id);
@@ -220,11 +205,6 @@ public class ApiEndpointService {
                     + "\nURL: " + resolvedUrl;
             return new TestConnectionResult(false, null, resolvedUrl, errMsg);
         }
-    }
-
-    @Transactional
-    public void markSyncFinished(Long id) {
-        repository.findById(id).ifPresent(e -> e.setLastSyncAt(OffsetDateTime.now()));
     }
 
     public record TestConnectionResult(

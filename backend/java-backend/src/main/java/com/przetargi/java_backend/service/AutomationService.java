@@ -108,7 +108,6 @@ public class AutomationService {
         p.setCronTime(incoming.cronTime() != null && !incoming.cronTime().isBlank()
                 ? incoming.cronTime().trim() : "08:00");
         p.setIntervalMinutes(incoming.intervalMinutes() != null ? incoming.intervalMinutes() : 60);
-        p.setCronDays(incoming.cronDays() != null ? incoming.cronDays() : "1,2,3,4,5");
         p.setSmtpAccountId(incoming.smtpAccountId());
         p.setMatchMode(incoming.matchMode() != null ? incoming.matchMode() : "ANY");
         p.setEndpointIds(endpointIdsRaw);
@@ -155,9 +154,6 @@ public class AutomationService {
         }
         if (incoming.intervalMinutes() != null) {
             p.setIntervalMinutes(incoming.intervalMinutes());
-        }
-        if (incoming.cronDays() != null) {
-            p.setCronDays(incoming.cronDays());
         }
         p.setSmtpAccountId(nextSmtpId);
 

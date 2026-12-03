@@ -24,6 +24,14 @@ import { getResourceGrantSummaries } from '../services/rolesApi';
 import { useSort } from '../hooks/useSort';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
+async function loadKeywordsBundle(isAdmin) {
+  const [categories, summaries] = await Promise.all([
+    getKeywordCategories(),
+    isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.KEYWORD).catch(() => ({})) : Promise.resolve({}),
+  ]);
+  return { categories, summaries: summaries || {} };
+}
+
 export default function KeywordsView() {
   const { isAdmin, hasAction } = useUserPermissions();
   const canManage = hasAction(RESOURCE_TYPES.KEYWORD, 'manage');
@@ -54,12 +62,9 @@ export default function KeywordsView() {
 
   const fetchCategories = useCallback(async () => {
     try {
-      const [data, summaries] = await Promise.all([
-        getKeywordCategories(),
-        isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.KEYWORD).catch(() => ({})) : Promise.resolve({}),
-      ]);
+      const { categories: data, summaries } = await loadKeywordsBundle(isAdmin);
       setCategories(data);
-      setGrantSummaries(summaries || {});
+      setGrantSummaries(summaries);
     } catch (err) {
       console.error('Błąd pobierania kategorii słów kluczowych:', err);
     }
@@ -67,14 +72,11 @@ export default function KeywordsView() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      getKeywordCategories(),
-      isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.KEYWORD).catch(() => ({})) : Promise.resolve({}),
-    ])
-      .then(([data, summaries]) => {
+    loadKeywordsBundle(isAdmin)
+      .then(({ categories: data, summaries }) => {
         if (!cancelled) {
           setCategories(data);
-          setGrantSummaries(summaries || {});
+          setGrantSummaries(summaries);
         }
       })
       .catch((err) => {

@@ -104,14 +104,6 @@ public class AdminApiEndpointController {
         return ResponseEntity.ok(endpointService.updateEndpointNotes(id, request.notes()));
     }
 
-    @PatchMapping("/{id}/toggle")
-    public ResponseEntity<ApiEndpointDto> toggleActive(@PathVariable Long id) {
-        User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.ENDPOINT, ResourceAction.MANAGE);
-        permissionService.requireResourceAccess(user, ResourceType.ENDPOINT, id);
-        return ResponseEntity.ok(endpointService.toggleActive(id));
-    }
-
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteEndpoint(@PathVariable Long id) {
         User user = currentUserService.requireCurrentUser();

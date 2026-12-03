@@ -25,6 +25,14 @@ import { useSort } from '../hooks/useSort';
 import { usePagination } from '../hooks/usePagination';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
+async function loadEndpointsBundle(isAdmin) {
+  const [endpoints, summaries] = await Promise.all([
+    getEndpoints(),
+    isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.ENDPOINT).catch(() => ({})) : Promise.resolve({}),
+  ]);
+  return { endpoints, summaries: summaries || {} };
+}
+
 export default function EndpointsView() {
   const { isAdmin, hasAction } = useUserPermissions();
   const canManage = hasAction(RESOURCE_TYPES.ENDPOINT, 'manage');
@@ -54,12 +62,9 @@ export default function EndpointsView() {
 
   const fetchEndpoints = useCallback(async () => {
     try {
-      const [data, summaries] = await Promise.all([
-        getEndpoints(),
-        isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.ENDPOINT).catch(() => ({})) : Promise.resolve({}),
-      ]);
+      const { endpoints: data, summaries } = await loadEndpointsBundle(isAdmin);
       setEndpoints(data);
-      setGrantSummaries(summaries || {});
+      setGrantSummaries(summaries);
     } catch (err) {
       console.error('Błąd pobierania endpointów:', err);
     }
@@ -67,14 +72,11 @@ export default function EndpointsView() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      getEndpoints(),
-      isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.ENDPOINT).catch(() => ({})) : Promise.resolve({}),
-    ])
-      .then(([data, summaries]) => {
+    loadEndpointsBundle(isAdmin)
+      .then(({ endpoints: data, summaries }) => {
         if (!cancelled) {
           setEndpoints(data);
-          setGrantSummaries(summaries || {});
+          setGrantSummaries(summaries);
         }
       })
       .catch((err) => {

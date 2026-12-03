@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import api from './api';
 import LoginView from './components/LoginView';
 import SearchView from './components/SearchView';
@@ -72,32 +72,31 @@ export default function App() {
     localStorage.setItem('activeTab', tabId);
   };
 
-  const handleLogout = () => {
+  const resetWorkspaceState = useCallback(() => {
+    localStorage.removeItem('activeTab');
+    clearPermissionsStore();
+    setActiveTab('search');
+    setObservedBadge({ observedCount: 0, unreadCount: 0 });
+    setSharedBadge({ totalCount: 0, unreadCount: 0 });
+    setReportsBadge({ totalCount: 0, unreadCount: 0 });
+  }, []);
+
+  const handleLogout = useCallback(() => {
     localStorage.removeItem('token');
     localStorage.removeItem('username');
-    localStorage.removeItem('activeTab');
-    clearPermissionsStore();
-    setActiveTab('search');
-    setObservedBadge({ observedCount: 0, unreadCount: 0 });
-    setSharedBadge({ totalCount: 0, unreadCount: 0 });
-    setReportsBadge({ totalCount: 0, unreadCount: 0 });
+    resetWorkspaceState();
     setBackupModalOpen(false);
     setAuth(null);
-  };
+  }, [resetWorkspaceState]);
 
   const handleLoginSuccess = (data) => {
-    localStorage.removeItem('activeTab');
-    clearPermissionsStore();
-    setActiveTab('search');
-    setObservedBadge({ observedCount: 0, unreadCount: 0 });
-    setSharedBadge({ totalCount: 0, unreadCount: 0 });
-    setReportsBadge({ totalCount: 0, unreadCount: 0 });
+    resetWorkspaceState();
     setViewRefreshKey((k) => k + 1);
     setAuth(data);
     loadMyPermissions().catch(() => null);
   };
 
-  const fetchObservedBadge = async () => {
+  const fetchObservedBadge = useCallback(async () => {
     if (!localStorage.getItem('token')) return;
     try {
       const res = await api.get('/tenders/observed/badge');
@@ -108,9 +107,9 @@ export default function App() {
     } catch {
       // Ciche pominięcie
     }
-  };
+  }, []);
 
-  const fetchSharedBadge = async () => {
+  const fetchSharedBadge = useCallback(async () => {
     if (!localStorage.getItem('token')) return;
     try {
       const res = await api.get('/shares/tenders/badge');
@@ -121,9 +120,9 @@ export default function App() {
     } catch {
       // Ciche pominięcie
     }
-  };
+  }, []);
 
-  const fetchReportsBadge = async () => {
+  const fetchReportsBadge = useCallback(async () => {
     if (!localStorage.getItem('token')) return;
     try {
       const res = await api.get('/automation/runs/badge');
@@ -134,34 +133,20 @@ export default function App() {
     } catch {
       // Ciche pominięcie
     }
-  };
+  }, []);
 
   useEffect(() => {
-    const handleForceLogout = () => {
-      localStorage.removeItem('activeTab');
-      clearPermissionsStore();
-      setActiveTab('search');
-      setObservedBadge({ observedCount: 0, unreadCount: 0 });
-      setSharedBadge({ totalCount: 0, unreadCount: 0 });
-      setReportsBadge({ totalCount: 0, unreadCount: 0 });
-      setBackupModalOpen(false);
-      setAuth(null);
-    };
-    const handleObservedUpdated = () => fetchObservedBadge();
-    const handleSharedUpdated = () => fetchSharedBadge();
-    const handleReportsUpdated = () => fetchReportsBadge();
-
-    window.addEventListener('authForceLogout', handleForceLogout);
-    window.addEventListener('observedUpdated', handleObservedUpdated);
-    window.addEventListener('sharedUpdated', handleSharedUpdated);
-    window.addEventListener('reportsUpdated', handleReportsUpdated);
+    window.addEventListener('authForceLogout', handleLogout);
+    window.addEventListener('observedUpdated', fetchObservedBadge);
+    window.addEventListener('sharedUpdated', fetchSharedBadge);
+    window.addEventListener('reportsUpdated', fetchReportsBadge);
     return () => {
-      window.removeEventListener('authForceLogout', handleForceLogout);
-      window.removeEventListener('observedUpdated', handleObservedUpdated);
-      window.removeEventListener('sharedUpdated', handleSharedUpdated);
-      window.removeEventListener('reportsUpdated', handleReportsUpdated);
+      window.removeEventListener('authForceLogout', handleLogout);
+      window.removeEventListener('observedUpdated', fetchObservedBadge);
+      window.removeEventListener('sharedUpdated', fetchSharedBadge);
+      window.removeEventListener('reportsUpdated', fetchReportsBadge);
     };
-  }, []);
+  }, [handleLogout, fetchObservedBadge, fetchSharedBadge, fetchReportsBadge]);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -171,57 +156,24 @@ export default function App() {
     loadMyPermissions()
       .then(() => {
         setCheckingSession(false);
-        fetchObservedBadge();
-        fetchSharedBadge();
-        fetchReportsBadge();
       })
       .catch(() => {
         handleLogout();
         setCheckingSession(false);
       });
-  }, []);
+  }, [handleLogout]);
 
   useEffect(() => {
-    if (!auth) return;
-    let cancelled = false;
-    const refreshBadges = async () => {
-      if (!localStorage.getItem('token')) return;
-      try {
-        const [obsRes, sharedRes, reportsRes] = await Promise.all([
-          api.get('/tenders/observed/badge').catch(() => null),
-          api.get('/shares/tenders/badge').catch(() => null),
-          api.get('/automation/runs/badge').catch(() => null),
-        ]);
-        if (cancelled) return;
-        if (obsRes) {
-          setObservedBadge({
-            observedCount: obsRes.data?.observedCount || 0,
-            unreadCount: obsRes.data?.unreadCount || 0,
-          });
-        }
-        if (sharedRes) {
-          setSharedBadge({
-            totalCount: sharedRes.data?.totalCount || 0,
-            unreadCount: sharedRes.data?.unreadCount || 0,
-          });
-        }
-        if (reportsRes) {
-          setReportsBadge({
-            totalCount: reportsRes.data?.totalCount || 0,
-            unreadCount: reportsRes.data?.unreadCount || 0,
-          });
-        }
-      } catch {
-        // Ciche pominięcie
-      }
+    if (!auth || checkingSession) return;
+    const refreshBadges = () => {
+      void Promise.all([fetchObservedBadge(), fetchSharedBadge(), fetchReportsBadge()]);
     };
     refreshBadges();
     const interval = setInterval(refreshBadges, 10000);
     return () => {
-      cancelled = true;
       clearInterval(interval);
     };
-  }, [auth]);
+  }, [auth, checkingSession, fetchObservedBadge, fetchSharedBadge, fetchReportsBadge]);
 
   if (checkingSession) {
     return null;

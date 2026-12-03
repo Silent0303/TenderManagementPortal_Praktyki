@@ -18,6 +18,15 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog';
 const getUserSortValue = (u, key) =>
   key === 'role' ? (u.appRoleName || u.role || '') : (u[key] ?? '');
 
+async function loadUsersAndRolesBundle() {
+  const [usersData, rolesData, catalogData] = await Promise.all([
+    getUsers(),
+    getAdminRoles(),
+    getResourcesCatalog().catch(() => ({ endpoints: [], keywords: [], smtp: [], aiConfigs: [] })),
+  ]);
+  return { usersData, rolesData, catalogData };
+}
+
 export default function UsersView() {
   const currentUsername = (localStorage.getItem('username') || '').toLowerCase();
 
@@ -65,11 +74,7 @@ export default function UsersView() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [usersData, rolesData, catalogData] = await Promise.all([
-        getUsers(),
-        getAdminRoles(),
-        getResourcesCatalog().catch(() => ({ endpoints: [], keywords: [], smtp: [], aiConfigs: [] })),
-      ]);
+      const { usersData, rolesData, catalogData } = await loadUsersAndRolesBundle();
       setUsers(usersData);
       setRoles(rolesData);
       setResourcesCatalog(catalogData);
@@ -80,12 +85,8 @@ export default function UsersView() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      getUsers(),
-      getAdminRoles(),
-      getResourcesCatalog().catch(() => ({ endpoints: [], keywords: [], smtp: [], aiConfigs: [] })),
-    ])
-      .then(([usersData, rolesData, catalogData]) => {
+    loadUsersAndRolesBundle()
+      .then(({ usersData, rolesData, catalogData }) => {
         if (cancelled) return;
         setUsers(usersData);
         setRoles(rolesData);

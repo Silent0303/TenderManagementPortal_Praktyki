@@ -76,6 +76,19 @@ function buildConfigUsageMap(usageStatus) {
   return map;
 }
 
+async function fetchAiConfigsBundle(isAdmin) {
+  const [data, usageData, summaries] = await Promise.all([
+    getAiConfigs(),
+    getAiUsageStatus().catch(() => null),
+    isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.AI).catch(() => ({})) : Promise.resolve({}),
+  ]);
+  return {
+    configs: Array.isArray(data) ? data : [],
+    usageByConfigId: buildConfigUsageMap(usageData),
+    grantSummaries: summaries || {},
+  };
+}
+
 export default function AiConfigView() {
   const { isAdmin, hasAction } = useUserPermissions();
   const canManage = hasAction(RESOURCE_TYPES.AI, 'manage');
@@ -106,14 +119,10 @@ export default function AiConfigView() {
   const loadConfigs = useCallback(async () => {
     setLoading(true);
     try {
-      const [data, usageData, summaries] = await Promise.all([
-        getAiConfigs(),
-        getAiUsageStatus().catch(() => null),
-        isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.AI).catch(() => ({})) : Promise.resolve({}),
-      ]);
-      setConfigs(Array.isArray(data) ? data : []);
-      setUsageByConfigId(buildConfigUsageMap(usageData));
-      setGrantSummaries(summaries || {});
+      const bundle = await fetchAiConfigsBundle(isAdmin);
+      setConfigs(bundle.configs);
+      setUsageByConfigId(bundle.usageByConfigId);
+      setGrantSummaries(bundle.grantSummaries);
     } catch (err) {
       setError(err?.response?.data?.message || 'Nie udało się pobrać listy konfiguracji AI.');
     } finally {
@@ -123,16 +132,12 @@ export default function AiConfigView() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      getAiConfigs(),
-      getAiUsageStatus().catch(() => null),
-      isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.AI).catch(() => ({})) : Promise.resolve({}),
-    ])
-      .then(([data, usageData, summaries]) => {
+    fetchAiConfigsBundle(isAdmin)
+      .then((bundle) => {
         if (!cancelled) {
-          setConfigs(Array.isArray(data) ? data : []);
-          setUsageByConfigId(buildConfigUsageMap(usageData));
-          setGrantSummaries(summaries || {});
+          setConfigs(bundle.configs);
+          setUsageByConfigId(bundle.usageByConfigId);
+          setGrantSummaries(bundle.grantSummaries);
         }
       })
       .catch((err) => {

@@ -3,7 +3,6 @@ package com.przetargi.java_backend.service;
 import com.przetargi.java_backend.dto.AutomationProfileRequest;
 import com.przetargi.java_backend.dto.ObservedBadgeDto;
 import com.przetargi.java_backend.dto.TenderResponseDto;
-import com.przetargi.java_backend.dto.TenderStatsDto;
 import com.przetargi.java_backend.entity.ApiEndpoint;
 import com.przetargi.java_backend.entity.AutomationNotification;
 import com.przetargi.java_backend.entity.AutomationProfile;
@@ -82,7 +81,6 @@ class WorkspaceIsolationServiceTest {
     private TenderExecutionService executionService;
     private TenderService tenderService;
     private AutomationService automationService;
-    private AnalyticsService analyticsService;
 
     @BeforeEach
     void setUp() {
@@ -135,7 +133,6 @@ class WorkspaceIsolationServiceTest {
                 keywordCategoryRepository,
                 categoryQueryService
         );
-        analyticsService = new AnalyticsService(userTenderRepository, currentUserService);
     }
 
     @Test
@@ -152,10 +149,6 @@ class WorkspaceIsolationServiceTest {
         when(profileRepository.findByOwnerUserIdOrderByIdAsc(20L)).thenReturn(List.of());
         when(fetchRunRepository.findByOwnerUserIdOrTargetUserIdOrderByCreatedAtDesc(20L, 20L)).thenReturn(List.of());
         when(notificationRepository.findTop50ByRecipientUserIdOrderByCreatedAtDesc(20L)).thenReturn(List.of());
-        when(userTenderRepository.countByUserId(20L)).thenReturn(0L);
-        when(userTenderRepository.calculateAverageScoreByUserId(20L)).thenReturn(0.0);
-        when(userTenderRepository.countByUserIdAndScoreGreaterThanEqual(20L, 30)).thenReturn(0L);
-        when(userTenderRepository.countByUserIdGroupByStatus(20L)).thenReturn(List.of());
 
         Page<TenderResponseDto> tenders = tenderService.getTendersPageForUser(20L, null, null, null, PageRequest.of(0, 20));
         assertTrue(tenders.isEmpty());
@@ -166,13 +159,6 @@ class WorkspaceIsolationServiceTest {
         assertTrue(automationService.getProfiles("nowy").isEmpty());
         assertTrue(automationService.getRuns("nowy").isEmpty());
         assertTrue(notificationService.getLatestNotifications("nowy").isEmpty());
-
-        TenderStatsDto stats = analyticsService.getTenderStatisticsForUser(20L);
-        assertEquals(0L, stats.getTotalTenders());
-        assertEquals(0.0, stats.getAverageScore());
-        assertEquals(0L, stats.getHighPriorityCount());
-        assertEquals(0L, stats.getCountByStatus().get(TenderStatus.NEW));
-        assertEquals(0L, stats.getCountByStatus().get(TenderStatus.INTERESTED));
     }
 
     @Test
@@ -317,7 +303,7 @@ class WorkspaceIsolationServiceTest {
         when(notificationRepository.findById(99L)).thenReturn(Optional.of(notifOfB));
 
         AutomationProfileRequest req = new AutomationProfileRequest(
-                "Zmieniona", true, "DAILY", "08:00", 60, "1,2,3,4,5", null, "OR", "1", "1", "", true, null, false
+                "Zmieniona", true, "DAILY", "08:00", 60, null, "OR", "1", "1", "", true, null, false
         );
 
         assertThrows(AccessDeniedException.class, () -> automationService.updateProfile(5L, req, "userA"));

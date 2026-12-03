@@ -32,6 +32,17 @@ import GroupMembersModal from './groups/GroupMembersModal';
 import UserMembershipModal from './groups/UserMembershipModal';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
+async function fetchGroupsBundle() {
+  const [groupsData, usersData] = await Promise.all([
+    getGroupsHierarchy(),
+    getAssignableUsers(),
+  ]);
+  return {
+    groups: Array.isArray(groupsData) ? groupsData : [],
+    users: Array.isArray(usersData) ? usersData : [],
+  };
+}
+
 export default function GroupsView() {
   const [groups, setGroups] = useState([]);
   const [users, setUsers] = useState([]);
@@ -57,12 +68,9 @@ export default function GroupsView() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [groupsData, usersData] = await Promise.all([
-        getGroupsHierarchy(),
-        getAssignableUsers(),
-      ]);
-      setGroups(Array.isArray(groupsData) ? groupsData : []);
-      setUsers(Array.isArray(usersData) ? usersData : []);
+      const bundle = await fetchGroupsBundle();
+      setGroups(bundle.groups);
+      setUsers(bundle.users);
     } catch (err) {
       setError(err?.response?.data?.message || 'Nie udało się załadować grup i użytkowników.');
     } finally {
@@ -72,11 +80,11 @@ export default function GroupsView() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([getGroupsHierarchy(), getAssignableUsers()])
-      .then(([groupsData, usersData]) => {
+    fetchGroupsBundle()
+      .then((bundle) => {
         if (cancelled) return;
-        setGroups(Array.isArray(groupsData) ? groupsData : []);
-        setUsers(Array.isArray(usersData) ? usersData : []);
+        setGroups(bundle.groups);
+        setUsers(bundle.users);
       })
       .catch((err) => {
         if (!cancelled) {

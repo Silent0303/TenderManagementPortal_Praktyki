@@ -11,6 +11,11 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 
+async function loadNotificationsList() {
+  const res = await api.get('/automation/notifications');
+  return res.data || [];
+}
+
 export default function NotificationsBell({ onNavigateTab }) {
   const [notifications, setNotifications] = useState([]);
   const [open, setOpen] = useState(false);
@@ -21,8 +26,7 @@ export default function NotificationsBell({ onNavigateTab }) {
 
   const fetchNotifications = useCallback(async () => {
     try {
-      const res = await api.get('/automation/notifications');
-      const data = res.data || [];
+      const data = await loadNotificationsList();
       setNotifications(data);
       return data;
     } catch {
@@ -32,27 +36,25 @@ export default function NotificationsBell({ onNavigateTab }) {
 
   useEffect(() => {
     let cancelled = false;
-    const loadQuietly = async () => {
-      try {
-        const res = await api.get('/automation/notifications');
-        if (!cancelled) {
-          setNotifications(res.data || []);
-        }
-      } catch {
-        // Ignoruj
-      }
+    const loadQuietly = () => {
+      loadNotificationsList()
+        .then((data) => {
+          if (!cancelled) {
+            setNotifications(data);
+          }
+        })
+        .catch(() => {
+          // Ignoruj
+        });
     };
     loadQuietly();
     const interval = setInterval(loadQuietly, 5000);
-    const handleImmediateRefresh = () => {
-      loadQuietly();
-    };
-    window.addEventListener('notificationsUpdated', handleImmediateRefresh);
+    window.addEventListener('notificationsUpdated', loadQuietly);
 
     return () => {
       cancelled = true;
       clearInterval(interval);
-      window.removeEventListener('notificationsUpdated', handleImmediateRefresh);
+      window.removeEventListener('notificationsUpdated', loadQuietly);
     };
   }, []);
 

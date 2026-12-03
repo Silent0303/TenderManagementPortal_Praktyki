@@ -1,7 +1,8 @@
+import hmac
 import os
 from typing import Optional
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 
 from ai_analyzer import run_ai_analysis
 from email_sender import send_excel_email
@@ -17,7 +18,21 @@ from scraper import scrape_url
 
 INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "super_tajny_klucz_python_ingestion_2026")
 
-app = FastAPI(title="Scraper, Excel & AI Analysis Worker")
+
+def verify_api_key(
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-KEY"),
+) -> None:
+    if INTERNAL_API_KEY and not hmac.compare_digest(x_api_key or "", INTERNAL_API_KEY):
+        raise HTTPException(
+            status_code=401,
+            detail="Nieprawidłowy lub brakujący klucz X-API-KEY.",
+        )
+
+
+app = FastAPI(
+    title="Scraper, Excel & AI Analysis Worker",
+    dependencies=[Depends(verify_api_key)],
+)
 
 
 @app.post("/scrape")
@@ -36,13 +51,5 @@ def email_excel(req: EmailExcelRequest):
 
 
 @app.post("/api/internal/ai/analyze", response_model=AiAnalyzeResponse)
-def analyze_tenders_with_ai(
-    req: AiAnalyzeRequest,
-    x_api_key: Optional[str] = Header(default=None, alias="X-API-KEY"),
-):
-    if INTERNAL_API_KEY and x_api_key != INTERNAL_API_KEY:
-        raise HTTPException(
-            status_code=401,
-            detail="Nieprawidłowy lub brakujący klucz X-API-KEY.",
-        )
+def analyze_tenders_with_ai(req: AiAnalyzeRequest):
     return run_ai_analysis(req)

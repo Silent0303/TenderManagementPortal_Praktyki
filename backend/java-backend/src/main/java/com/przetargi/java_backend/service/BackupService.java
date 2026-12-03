@@ -1,5 +1,6 @@
 package com.przetargi.java_backend.service;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.przetargi.java_backend.entity.ApiEndpoint;
 import com.przetargi.java_backend.entity.AutomationProfile;
 import com.przetargi.java_backend.entity.KeywordCategory;
@@ -87,7 +88,6 @@ public class BackupService {
                         p.getScheduleType(),
                         p.getCronTime(),
                         p.getIntervalMinutes(),
-                        p.getCronDays(),
                         p.getSmtpAccountId(),
                         p.getMatchMode(),
                         p.getEndpointIds(),
@@ -268,7 +268,6 @@ public class BackupService {
                         ? dto.cronTime()
                         : "08:00");
                 entity.setIntervalMinutes(dto.intervalMinutes() != null ? dto.intervalMinutes() : 60);
-                entity.setCronDays(dto.cronDays() != null ? dto.cronDays() : "1,2,3,4,5");
                 entity.setMatchMode(dto.matchMode() != null && !dto.matchMode().isBlank()
                         ? dto.matchMode()
                         : "ANY");
@@ -359,13 +358,13 @@ public class BackupService {
             Boolean lightText
     ) {}
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record AutomationProfileBackupDto(
             String name,
             Boolean enabled,
             String scheduleType,
             String cronTime,
             Integer intervalMinutes,
-            String cronDays,
             Long smtpAccountId,
             String matchMode,
             String endpointIds,

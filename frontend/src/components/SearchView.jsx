@@ -15,13 +15,11 @@ import {
 import { parseKeywordsString } from './keywords/keywordUtils';
 import CategoryQueryEditor from './common/CategoryQueryEditor';
 import { parseCategoryQuery } from './common/categoryQueryUtils';
-import { RESOURCE_TYPES, filterAccessibleResources } from '../rolesStore';
-import { useAccessibleResources } from '../hooks/useAccessibleResources';
 import { getKeywordCategories } from '../services/keywordsApi';
 
 export default function SearchView() {
-  const [allEndpoints, setAllEndpoints] = useState([]);
-  const [allCategories, setAllCategories] = useState([]);
+  const [endpoints, setEndpoints] = useState([]);
+  const [categories, setCategories] = useState([]);
 
   const [selectedEndpointIds, setSelectedEndpointIds] = useState([]);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState([]);
@@ -35,19 +33,6 @@ export default function SearchView() {
   const [runResult, setRunResult] = useState(null);
   const [searchError, setSearchError] = useState('');
 
-  const endpoints = useAccessibleResources(RESOURCE_TYPES.ENDPOINT, allEndpoints);
-  const categories = useAccessibleResources(RESOURCE_TYPES.KEYWORD, allCategories);
-
-  const effectiveSelectedEndpointIds = useMemo(() => {
-    const allowedEpIds = new Set(endpoints.map((e) => e.id));
-    return selectedEndpointIds.filter((id) => allowedEpIds.has(id));
-  }, [endpoints, selectedEndpointIds]);
-
-  const effectiveSelectedCategoryIds = useMemo(() => {
-    const allowedCatIds = new Set(categories.map((c) => c.id));
-    return selectedCategoryIds.filter((id) => allowedCatIds.has(id));
-  }, [categories, selectedCategoryIds]);
-
   useEffect(() => {
     let cancelled = false;
     Promise.all([api.get('/search/sources'), getKeywordCategories()])
@@ -56,14 +41,11 @@ export default function SearchView() {
         const epList = epRes.data || [];
         const kwList = kwData || [];
 
-        setAllEndpoints(epList);
-        setAllCategories(kwList);
+        setEndpoints(epList);
+        setCategories(kwList);
 
-        const accessibleEp = filterAccessibleResources(RESOURCE_TYPES.ENDPOINT, epList);
-        const accessibleKw = filterAccessibleResources(RESOURCE_TYPES.KEYWORD, kwList);
-
-        setSelectedEndpointIds(accessibleEp.filter((e) => e.isActive).map((e) => e.id));
-        setSelectedCategoryIds(accessibleKw.map((k) => k.id));
+        setSelectedEndpointIds(epList.filter((e) => e.isActive).map((e) => e.id));
+        setSelectedCategoryIds(kwList.map((k) => k.id));
 
         const initialModes = {};
         kwList.forEach((k) => {
@@ -106,7 +88,7 @@ export default function SearchView() {
   );
 
   const canRunSearch =
-    effectiveSelectedEndpointIds.length > 0 &&
+    selectedEndpointIds.length > 0 &&
     (!useCategoryQuery || parsedQuery.valid);
 
   const handleRunFetch = async () => {
@@ -117,10 +99,10 @@ export default function SearchView() {
     setRunning(true);
     try {
       const res = await api.post('/search/run', {
-        endpointIds: effectiveSelectedEndpointIds,
+        endpointIds: selectedEndpointIds,
         keywordCategoryIds: useCategoryQuery
           ? categories.map((c) => c.id)
-          : effectiveSelectedCategoryIds,
+          : selectedCategoryIds,
         matchMode: 'OR',
         categoryMatchModes,
         useCategoryQuery,
@@ -314,9 +296,7 @@ export default function SearchView() {
 
         {endpoints.length === 0 ? (
           <p className="text-sm font-medium">
-            {allEndpoints.length > 0
-              ? 'Twoja rola nie ma przyznanego dostępu do żadnego endpointu.'
-              : 'Brak zdefiniowanych endpointów w systemie.'}
+            Brak dostępnych endpointów (nie zdefiniowano żadnych albo Twoja rola nie ma do nich dostępu).
           </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -433,9 +413,7 @@ export default function SearchView() {
           />
         ) : categories.length === 0 ? (
           <p className="text-sm font-medium">
-            {allCategories.length > 0
-              ? 'Twoja rola nie ma przyznanego dostępu do żadnej kategorii słów kluczowych.'
-              : 'Brak zdefiniowanych kategorii słów kluczowych.'}
+            Brak dostępnych kategorii słów kluczowych (nie zdefiniowano żadnych albo Twoja rola nie ma do nich dostępu).
           </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

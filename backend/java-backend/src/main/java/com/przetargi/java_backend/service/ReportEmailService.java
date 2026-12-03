@@ -34,6 +34,9 @@ public class ReportEmailService {
     @Value("${app.worker.url:${SCRAPER_SERVICE_URL:http://ingestion-worker:8000}}")
     private String workerBaseUrl;
 
+    @Value("${app.internal-api-key}")
+    private String internalApiKey;
+
     @Autowired
     public ReportEmailService(
             SmtpAccountRepository smtpAccountRepository,
@@ -81,14 +84,16 @@ public class ReportEmailService {
         String payloadJson = reportExportService.buildWorkerExcelPayload(runs, emails, subject, smtpAccount);
 
         String baseUrl = workerBaseUrl.replaceAll("/+$", "");
-        HttpRequest req = HttpRequest.newBuilder()
+        HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                 .uri(URI.create(baseUrl + "/excel/email"))
                 .timeout(Duration.ofSeconds(25))
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(payloadJson))
-                .build();
+                .POST(HttpRequest.BodyPublishers.ofString(payloadJson));
+        if (internalApiKey != null && !internalApiKey.isBlank()) {
+            reqBuilder.header("X-API-KEY", internalApiKey);
+        }
 
-        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> resp = httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString());
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
             String errMsg = resp.body();
             try {
@@ -107,7 +112,6 @@ public class ReportEmailService {
         return new TenderExecutionService.EmailDispatchResult(
                 Boolean.TRUE.equals(map.get("sent")),
                 String.valueOf(map.get("message")),
-                map.get("base64") != null ? String.valueOf(map.get("base64")) : "",
                 map.get("filename") != null ? String.valueOf(map.get("filename")) : "raport_przetargi.xlsx"
         );
     }

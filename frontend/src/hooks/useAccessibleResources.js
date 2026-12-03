@@ -1,20 +1,11 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import {
   canViewResourceTab,
-  filterAccessibleResources,
   getMyPermissionsState,
   getRoleStoreSnapshot,
   hasResourceAction,
   subscribeRoleStore,
 } from '../rolesStore';
-
-export function useAccessibleResources(resourceType, items) {
-  const snapshot = useSyncExternalStore(subscribeRoleStore, getRoleStoreSnapshot);
-  return useMemo(() => {
-    void snapshot;
-    return filterAccessibleResources(resourceType, items);
-  }, [resourceType, items, snapshot]);
-}
 
 export function useUserPermissions() {
   const snapshot = useSyncExternalStore(subscribeRoleStore, getRoleStoreSnapshot);

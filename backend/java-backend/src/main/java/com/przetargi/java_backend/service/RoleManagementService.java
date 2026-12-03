@@ -247,8 +247,7 @@ public class RoleManagementService {
         }
         Map<Long, ResourceGrantSummaryDto> result = new LinkedHashMap<>();
         for (Map.Entry<Long, Integer> e : counts.entrySet()) {
-            int cnt = e.getValue();
-            result.put(e.getKey(), new ResourceGrantSummaryDto(cnt, cnt));
+            result.put(e.getKey(), new ResourceGrantSummaryDto(e.getValue()));
         }
         return result;
     }
@@ -320,7 +319,7 @@ public class RoleManagementService {
         return (s == null || s.isBlank()) ? null : s.trim();
     }
 
-    public record ResourceGrantSummaryDto(int roleCount, int totalCount) {}
+    public record ResourceGrantSummaryDto(int totalCount) {}
     public record CatalogItem(Long id, String name) {}
     public record ResourcesCatalogDto(
             List<CatalogItem> endpoints,

@@ -38,6 +38,9 @@ public class TenderSourceFetchService {
     @Value("${app.worker.url:${SCRAPER_SERVICE_URL:http://ingestion-worker:8000}}")
     private String workerBaseUrl;
 
+    @Value("${app.internal-api-key}")
+    private String internalApiKey;
+
     public TenderSourceFetchService(TenderDateService dateService) {
         this.dateService = dateService;
         this.httpClient = HttpClient.newBuilder()
@@ -282,14 +285,16 @@ public class TenderSourceFetchService {
         String reqJson = "{\"url\":\"" + escapeJson(resolvedUrl) + "\",\"selector\":\"" + escapeJson(selector) + "\"}";
 
         String baseUrl = workerBaseUrl.replaceAll("/+$", "");
-        HttpRequest req = HttpRequest.newBuilder()
+        HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                 .uri(URI.create(baseUrl + "/scrape"))
                 .timeout(Duration.ofSeconds(25))
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(reqJson))
-                .build();
+                .POST(HttpRequest.BodyPublishers.ofString(reqJson));
+        if (internalApiKey != null && !internalApiKey.isBlank()) {
+            reqBuilder.header("X-API-KEY", internalApiKey);
+        }
 
-        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> resp = httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString());
         if (resp.statusCode() == 429) {
             throw new HttpRateLimitException("HTTP 429 (limit zapytań) dla scrapera: " + ep.getName());
         }

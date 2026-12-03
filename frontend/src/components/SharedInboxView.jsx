@@ -38,6 +38,27 @@ import {
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useNowTick, usePolling } from '../hooks/usePolling';
 
+async function loadSharedInboxBundle(includePrefs = false) {
+  const [received, kwData, prefs] = await Promise.all([
+    getReceivedTenders(),
+    getKeywordCategories().catch(() => []),
+    includePrefs ? getNotificationPreferences().catch(() => null) : Promise.resolve(null),
+  ]);
+  return {
+    list: Array.isArray(received) ? received : [],
+    kwData,
+    prefs,
+  };
+}
+
+function syncUnreadSharedTenders(list) {
+  if (list.some((item) => !item.isRead)) {
+    markAllSharedTendersRead()
+      .then(() => window.dispatchEvent(new Event('sharedUpdated')))
+      .catch(() => {});
+  }
+}
+
 export default function SharedInboxView() {
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -56,18 +77,10 @@ export default function SharedInboxView() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [received, kwData] = await Promise.all([
-        getReceivedTenders(),
-        getKeywordCategories().catch(() => []),
-      ]);
-      const list = Array.isArray(received) ? received : [];
+      const { list, kwData } = await loadSharedInboxBundle(false);
       setItems(list);
       setCategories(kwData);
-      if (list.some((item) => !item.isRead)) {
-        markAllSharedTendersRead()
-          .then(() => window.dispatchEvent(new Event('sharedUpdated')))
-          .catch(() => {});
-      }
+      syncUnreadSharedTenders(list);
     } catch (err) {
       console.error('Błąd pobierania przesłanych przetargów:', err);
     } finally {
@@ -77,24 +90,15 @@ export default function SharedInboxView() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      getReceivedTenders(),
-      getKeywordCategories().catch(() => []),
-      getNotificationPreferences().catch(() => null),
-    ])
-      .then(([received, kwData, prefs]) => {
+    loadSharedInboxBundle(true)
+      .then(({ list, kwData, prefs }) => {
         if (cancelled) return;
-        const list = Array.isArray(received) ? received : [];
         setItems(list);
         setCategories(kwData);
         if (prefs && typeof prefs.sharedTendersEnabled === 'boolean') {
           setNotificationsEnabled(prefs.sharedTendersEnabled);
         }
-        if (list.some((item) => !item.isRead)) {
-          markAllSharedTendersRead()
-            .then(() => window.dispatchEvent(new Event('sharedUpdated')))
-            .catch(() => {});
-        }
+        syncUnreadSharedTenders(list);
       })
       .catch((err) => {
         console.error('Błąd pobierania przesłanych przetargów:', err);

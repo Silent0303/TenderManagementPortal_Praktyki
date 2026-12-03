@@ -571,5 +571,5 @@ public class TenderExecutionService {
             List<SourceLog> logs
     ) {}
     public record ExcelExportResult(String filename, String base64, int count) {}
-    public record EmailDispatchResult(boolean sent, String message, String base64, String filename) {}
+    public record EmailDispatchResult(boolean sent, String message, String filename) {}
 }
