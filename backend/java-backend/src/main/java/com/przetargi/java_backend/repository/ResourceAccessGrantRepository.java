@@ -5,7 +5,6 @@ import com.przetargi.java_backend.entity.enums.GrantTargetType;
 import com.przetargi.java_backend.entity.enums.ResourceType;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-import java.util.Collection;
 import java.util.List;
 
 public interface ResourceAccessGrantRepository extends JpaRepository<ResourceAccessGrant, Long> {
@@ -22,24 +21,11 @@ public interface ResourceAccessGrantRepository extends JpaRepository<ResourceAcc
             ResourceType resourceType
     );
 
-    List<ResourceAccessGrant> findByTargetTypeAndTargetIdInAndResourceType(
-            GrantTargetType targetType,
-            Collection<Long> targetIds,
-            ResourceType resourceType
-    );
-
     boolean existsByResourceTypeAndResourceIdAndTargetTypeAndTargetId(
             ResourceType resourceType,
             Long resourceId,
             GrantTargetType targetType,
             Long targetId
-    );
-
-    boolean existsByResourceTypeAndResourceIdAndTargetTypeAndTargetIdIn(
-            ResourceType resourceType,
-            Long resourceId,
-            GrantTargetType targetType,
-            Collection<Long> targetIds
     );
 
     void deleteByResourceTypeAndResourceId(ResourceType resourceType, Long resourceId);

@@ -42,9 +42,7 @@ public class AiConfigController {
                 ResourceType.AI_CONFIG,
                 ResourceAction.VIEW,
                 ResourceAction.USE,
-                ResourceAction.CREATE,
-                ResourceAction.EDIT,
-                ResourceAction.DELETE
+                ResourceAction.MANAGE
         );
         List<AiConfigDto> all = service.listAll();
         return permissionService.filterAccessible(user, ResourceType.AI_CONFIG, all, AiConfigDto::id);
@@ -53,7 +51,7 @@ public class AiConfigController {
     @PostMapping
     public ResponseEntity<AiConfigDto> create(@RequestBody AiConfigRequest request) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.AI_CONFIG, ResourceAction.CREATE);
+        permissionService.requireAction(user, ResourceType.AI_CONFIG, ResourceAction.MANAGE);
         AiConfigDto saved = service.create(request);
         permissionService.grantCreatorAccess(user, ResourceType.AI_CONFIG, saved.id());
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
@@ -62,7 +60,7 @@ public class AiConfigController {
     @PutMapping("/{id}")
     public AiConfigDto update(@PathVariable Long id, @RequestBody AiConfigRequest request) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.AI_CONFIG, ResourceAction.EDIT);
+        permissionService.requireAction(user, ResourceType.AI_CONFIG, ResourceAction.MANAGE);
         permissionService.requireResourceAccess(user, ResourceType.AI_CONFIG, id);
         return service.update(id, request);
     }
@@ -70,7 +68,7 @@ public class AiConfigController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.AI_CONFIG, ResourceAction.DELETE);
+        permissionService.requireAction(user, ResourceType.AI_CONFIG, ResourceAction.MANAGE);
         permissionService.requireResourceAccess(user, ResourceType.AI_CONFIG, id);
         service.delete(id);
         permissionService.cleanupResourceGrants(ResourceType.AI_CONFIG, id);
@@ -86,16 +84,11 @@ public class AiConfigController {
                     ResourceType.AI_CONFIG,
                     ResourceAction.USE,
                     ResourceAction.VIEW,
-                    ResourceAction.EDIT
+                    ResourceAction.MANAGE
             );
             permissionService.requireResourceAccess(user, ResourceType.AI_CONFIG, request.configId());
         } else {
-            permissionService.requireAnyAction(
-                    user,
-                    ResourceType.AI_CONFIG,
-                    ResourceAction.CREATE,
-                    ResourceAction.EDIT
-            );
+            permissionService.requireAction(user, ResourceType.AI_CONFIG, ResourceAction.MANAGE);
         }
         return service.fetchAvailableModels(request);
     }

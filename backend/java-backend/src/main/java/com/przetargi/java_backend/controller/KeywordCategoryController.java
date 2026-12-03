@@ -48,9 +48,7 @@ public class KeywordCategoryController {
                 ResourceType.KEYWORD_CATEGORY,
                 ResourceAction.VIEW,
                 ResourceAction.USE,
-                ResourceAction.CREATE,
-                ResourceAction.EDIT,
-                ResourceAction.DELETE
+                ResourceAction.MANAGE
         );
         List<KeywordCategoryDto> all = keywordCategoryService.getAll();
         return ResponseEntity.ok(
@@ -61,7 +59,7 @@ public class KeywordCategoryController {
     @PostMapping
     public ResponseEntity<KeywordCategoryDto> create(@Valid @RequestBody KeywordCategoryDto dto) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.KEYWORD_CATEGORY, ResourceAction.CREATE);
+        permissionService.requireAction(user, ResourceType.KEYWORD_CATEGORY, ResourceAction.MANAGE);
         KeywordCategoryDto saved = keywordCategoryService.create(dto);
         permissionService.grantCreatorAccess(user, ResourceType.KEYWORD_CATEGORY, saved.getId());
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
@@ -73,7 +71,7 @@ public class KeywordCategoryController {
             @Valid @RequestBody KeywordCategoryDto dto
     ) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.KEYWORD_CATEGORY, ResourceAction.EDIT);
+        permissionService.requireAction(user, ResourceType.KEYWORD_CATEGORY, ResourceAction.MANAGE);
         permissionService.requireResourceAccess(user, ResourceType.KEYWORD_CATEGORY, id);
         return ResponseEntity.ok(keywordCategoryService.update(id, dto));
     }
@@ -81,7 +79,7 @@ public class KeywordCategoryController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.KEYWORD_CATEGORY, ResourceAction.DELETE);
+        permissionService.requireAction(user, ResourceType.KEYWORD_CATEGORY, ResourceAction.MANAGE);
         permissionService.requireResourceAccess(user, ResourceType.KEYWORD_CATEGORY, id);
         keywordCategoryService.delete(id);
         permissionService.cleanupResourceGrants(ResourceType.KEYWORD_CATEGORY, id);

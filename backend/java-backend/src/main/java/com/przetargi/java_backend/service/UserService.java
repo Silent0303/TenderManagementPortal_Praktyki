@@ -2,10 +2,8 @@ package com.przetargi.java_backend.service;
 
 import com.przetargi.java_backend.entity.AppRole;
 import com.przetargi.java_backend.entity.User;
-import com.przetargi.java_backend.entity.enums.GrantTargetType;
 import com.przetargi.java_backend.entity.enums.Role;
 import com.przetargi.java_backend.repository.AppRoleRepository;
-import com.przetargi.java_backend.repository.ResourceAccessGrantRepository;
 import com.przetargi.java_backend.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -22,23 +20,20 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final AppRoleRepository appRoleRepository;
-    private final ResourceAccessGrantRepository grantRepository;
 
     @Autowired
     public UserService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
-            AppRoleRepository appRoleRepository,
-            ResourceAccessGrantRepository grantRepository
+            AppRoleRepository appRoleRepository
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.appRoleRepository = appRoleRepository;
-        this.grantRepository = grantRepository;
     }
 
     public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
-        this(userRepository, passwordEncoder, null, null);
+        this(userRepository, passwordEncoder, null);
     }
 
     @Transactional(readOnly = true)
@@ -245,9 +240,6 @@ public class UserService {
             throw new IllegalArgumentException("Nie można usunąć głównego ani własnego konta administratora.");
         }
 
-        if (grantRepository != null) {
-            grantRepository.deleteByTargetTypeAndTargetId(GrantTargetType.USER, id);
-        }
         userRepository.deleteById(id);
     }
 

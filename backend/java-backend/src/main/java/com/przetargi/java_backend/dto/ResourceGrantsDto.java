@@ -6,7 +6,5 @@ public record ResourceGrantsDto(
         String resourceType,
         Long resourceId,
         List<Long> roleIds,
-        List<Long> groupIds,
-        List<Long> userIds,
         List<Long> allVisibleRoleIds
 ) {}

@@ -5,12 +5,9 @@ import com.przetargi.java_backend.dto.AppRoleRequest;
 import com.przetargi.java_backend.dto.ResourceGrantsDto;
 import com.przetargi.java_backend.dto.ResourceGrantsUpdateRequest;
 import com.przetargi.java_backend.dto.RolePermissionsDto;
-import com.przetargi.java_backend.entity.AiConfig;
-import com.przetargi.java_backend.entity.ApiEndpoint;
 import com.przetargi.java_backend.entity.AppRole;
 import com.przetargi.java_backend.entity.KeywordCategory;
 import com.przetargi.java_backend.entity.ResourceAccessGrant;
-import com.przetargi.java_backend.entity.SmtpAccount;
 import com.przetargi.java_backend.entity.User;
 import com.przetargi.java_backend.entity.enums.GrantTargetType;
 import com.przetargi.java_backend.entity.enums.ResourceType;
@@ -119,7 +116,6 @@ public class RoleManagementService {
                 && PermissionService.ADMIN_ROLE_NAME.equalsIgnoreCase(role.getName());
 
         if (isAdminSystemRole) {
-            // Administrator zawsze zachowuje pełne uprawnienia i swoją nazwę
             if (req != null && req.description() != null) {
                 role.setDescription(trimOrNull(req.description()));
             }
@@ -193,14 +189,10 @@ public class RoleManagementService {
     public ResourceGrantsDto getGrantsForResource(ResourceType type, Long resourceId) {
         List<ResourceAccessGrant> grants = grantRepository.findByResourceTypeAndResourceId(type, resourceId);
         Set<Long> roleIds = new LinkedHashSet<>();
-        Set<Long> groupIds = new LinkedHashSet<>();
-        Set<Long> userIds = new LinkedHashSet<>();
 
         for (ResourceAccessGrant g : grants) {
-            switch (g.getTargetType()) {
-                case ROLE -> roleIds.add(g.getTargetId());
-                case GROUP -> groupIds.add(g.getTargetId());
-                case USER -> userIds.add(g.getTargetId());
+            if (g.getTargetType() == GrantTargetType.ROLE) {
+                roleIds.add(g.getTargetId());
             }
         }
 
@@ -218,8 +210,6 @@ public class RoleManagementService {
                 type.name(),
                 resourceId,
                 new ArrayList<>(roleIds),
-                new ArrayList<>(groupIds),
-                new ArrayList<>(userIds),
                 allVisibleRoleIds
         );
     }
@@ -233,10 +223,14 @@ public class RoleManagementService {
         grantRepository.deleteByResourceTypeAndResourceId(type, resourceId);
         grantRepository.flush();
 
-        if (req != null) {
-            saveTargetGrants(type, resourceId, GrantTargetType.ROLE, req.roleIds());
-            saveTargetGrants(type, resourceId, GrantTargetType.GROUP, req.groupIds());
-            saveTargetGrants(type, resourceId, GrantTargetType.USER, req.userIds());
+        if (req != null && req.roleIds() != null && !req.roleIds().isEmpty()) {
+            Set<Long> uniqueRoleIds = new LinkedHashSet<>();
+            for (Long roleId : req.roleIds()) {
+                if (roleId != null) uniqueRoleIds.add(roleId);
+            }
+            for (Long roleId : uniqueRoleIds) {
+                grantRepository.save(new ResourceAccessGrant(type, resourceId, GrantTargetType.ROLE, roleId));
+            }
         }
 
         return getGrantsForResource(type, resourceId);
@@ -245,19 +239,16 @@ public class RoleManagementService {
     @Transactional(readOnly = true)
     public Map<Long, ResourceGrantSummaryDto> getGrantsSummaryByType(ResourceType type) {
         List<ResourceAccessGrant> grants = grantRepository.findByResourceType(type);
-        Map<Long, int[]> counts = new HashMap<>();
+        Map<Long, Integer> counts = new HashMap<>();
         for (ResourceAccessGrant g : grants) {
-            int[] arr = counts.computeIfAbsent(g.getResourceId(), k -> new int[3]);
-            switch (g.getTargetType()) {
-                case ROLE -> arr[0]++;
-                case GROUP -> arr[1]++;
-                case USER -> arr[2]++;
+            if (g.getTargetType() == GrantTargetType.ROLE) {
+                counts.merge(g.getResourceId(), 1, Integer::sum);
             }
         }
         Map<Long, ResourceGrantSummaryDto> result = new LinkedHashMap<>();
-        for (Map.Entry<Long, int[]> e : counts.entrySet()) {
-            int[] a = e.getValue();
-            result.put(e.getKey(), new ResourceGrantSummaryDto(a[0], a[1], a[2], a[0] + a[1] + a[2]));
+        for (Map.Entry<Long, Integer> e : counts.entrySet()) {
+            int cnt = e.getValue();
+            result.put(e.getKey(), new ResourceGrantSummaryDto(cnt, cnt));
         }
         return result;
     }
@@ -298,22 +289,6 @@ public class RoleManagementService {
         }
     }
 
-    private void saveTargetGrants(
-            ResourceType type,
-            Long resourceId,
-            GrantTargetType targetType,
-            List<Long> targetIds
-    ) {
-        if (targetIds == null || targetIds.isEmpty()) return;
-        Set<Long> unique = new LinkedHashSet<>();
-        for (Long tid : targetIds) {
-            if (tid != null) unique.add(tid);
-        }
-        for (Long tid : unique) {
-            grantRepository.save(new ResourceAccessGrant(type, resourceId, targetType, tid));
-        }
-    }
-
     private AppRoleDto toRoleDto(AppRole role, long assignedUsersCount) {
         RolePermissionsDto perms = (role.isSystem() && PermissionService.ADMIN_ROLE_NAME.equalsIgnoreCase(role.getName()))
                 ? RolePermissionsDto.fullAccess()
@@ -345,7 +320,7 @@ public class RoleManagementService {
         return (s == null || s.isBlank()) ? null : s.trim();
     }
 
-    public record ResourceGrantSummaryDto(int roleCount, int groupCount, int userCount, int totalCount) {}
+    public record ResourceGrantSummaryDto(int roleCount, int totalCount) {}
     public record CatalogItem(Long id, String name) {}
     public record ResourcesCatalogDto(
             List<CatalogItem> endpoints,

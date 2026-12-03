@@ -27,10 +27,11 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
 export default function EndpointsView() {
   const { isAdmin, hasAction } = useUserPermissions();
-  const canCreate = hasAction(RESOURCE_TYPES.ENDPOINT, 'create');
-  const canEdit = hasAction(RESOURCE_TYPES.ENDPOINT, 'edit');
-  const canDelete = hasAction(RESOURCE_TYPES.ENDPOINT, 'delete');
-  const canTest = hasAction(RESOURCE_TYPES.ENDPOINT, 'test');
+  const canManage = hasAction(RESOURCE_TYPES.ENDPOINT, 'manage');
+  const canCreate = canManage;
+  const canEdit = canManage;
+  const canDelete = canManage;
+  const canTest = hasAction(RESOURCE_TYPES.ENDPOINT, 'view') || canManage;
 
   const [endpoints, setEndpoints] = useState([]);
   const [grantSummaries, setGrantSummaries] = useState({});
@@ -275,7 +276,7 @@ export default function EndpointsView() {
         resourceTypeLabel="Endpoint"
         resourceId={accessModalEndpoint?.id}
         resourceName={accessModalEndpoint?.name}
-        usageHint="Wybierz, które role, grupy lub użytkownicy mają dostęp do tego endpointu w Wyszukiwarce oraz w profilach Automatyzacji."
+        usageHint="Wybierz, które role mają dostęp do tego endpointu w Wyszukiwarce oraz w profilach Automatyzacji."
         onClose={() => setAccessModalEndpoint(null)}
         onSaved={() => fetchEndpoints()}
       />

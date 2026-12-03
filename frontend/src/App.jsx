@@ -272,13 +272,13 @@ export default function App() {
         />
       )}
 
-      <aside className="w-64 bg-white border-r-2 border-blue-600 flex flex-col justify-between shrink-0">
+      <aside className="w-64 bg-white border-r-2 border-blue-600 flex flex-col shrink-0">
         <div>
-          <div className="p-6 border-b border-blue-100">
+          <div className="p-6 border-b border-blue-100 space-y-2.5">
             <h1 className="text-xl font-extrabold text-black tracking-tight">
               System Przetargów
             </h1>
-            <div className="flex items-center justify-between gap-2 mt-1.5">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-black truncate">
                 Zalogowany: <span className="underline">{auth.username}</span>
               </p>
@@ -287,6 +287,14 @@ export default function App() {
                 <NotificationsBell key={auth.username} onNavigateTab={handleSelectTab} />
               </div>
             </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg font-extrabold text-xs text-black bg-red-50 hover:bg-red-100 border border-red-300 cursor-pointer transition"
+            >
+              <LogOut size={14} className="text-red-600 shrink-0" />
+              Wyloguj się
+            </button>
           </div>
 
           <nav className="p-4 space-y-2">
@@ -424,16 +432,6 @@ export default function App() {
               </div>
             )}
           </nav>
-        </div>
-
-        <div className="p-4 border-t border-blue-100">
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl font-bold text-sm text-black hover:bg-blue-50 border border-blue-200 cursor-pointer"
-          >
-            <LogOut size={18} />
-            Wyloguj się
-          </button>
         </div>
       </aside>
 

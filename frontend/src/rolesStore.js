@@ -14,12 +14,9 @@ export const RESOURCE_META = [
     catalogKey: 'endpoints',
     label: 'Endpointy',
     actions: [
-      { key: 'use', label: 'Używanie' },
-      { key: 'view', label: 'Podgląd zakładki' },
-      { key: 'create', label: 'Dodawanie' },
-      { key: 'edit', label: 'Edycja' },
-      { key: 'delete', label: 'Usuwanie' },
-      { key: 'test', label: 'Testowanie' },
+      { key: 'use', label: 'Używanie', hint: 'Korzystanie z endpointów w Wyszukiwarce i Automatyzacji' },
+      { key: 'view', label: 'Podgląd zakładki', hint: 'Widoczność zakładki Endpointy oraz testowanie połączeń' },
+      { key: 'manage', label: 'Zarządzanie', hint: 'Dodawanie, edycja, usuwanie i testowanie endpointów (wymaga podglądu)' },
     ],
   },
   {
@@ -28,11 +25,9 @@ export const RESOURCE_META = [
     catalogKey: 'keywords',
     label: 'Słowa kluczowe',
     actions: [
-      { key: 'use', label: 'Używanie' },
-      { key: 'view', label: 'Podgląd zakładki' },
-      { key: 'create', label: 'Dodawanie' },
-      { key: 'edit', label: 'Edycja' },
-      { key: 'delete', label: 'Usuwanie' },
+      { key: 'use', label: 'Używanie', hint: 'Korzystanie z kategorii słów kluczowych w Wyszukiwarce i Automatyzacji' },
+      { key: 'view', label: 'Podgląd zakładki', hint: 'Widoczność zakładki Słowa kluczowe i przypisanych kategorii' },
+      { key: 'manage', label: 'Zarządzanie', hint: 'Dodawanie, edycja i usuwanie kategorii słów kluczowych' },
     ],
   },
   {
@@ -41,11 +36,9 @@ export const RESOURCE_META = [
     catalogKey: 'smtp',
     label: 'Konta SMTP',
     actions: [
-      { key: 'use', label: 'Używanie' },
-      { key: 'view', label: 'Podgląd zakładki' },
-      { key: 'create', label: 'Dodawanie' },
-      { key: 'edit', label: 'Edycja' },
-      { key: 'delete', label: 'Usuwanie' },
+      { key: 'use', label: 'Używanie', hint: 'Wysyłka raportów z użyciem przypisanych kont SMTP' },
+      { key: 'view', label: 'Podgląd zakładki', hint: 'Widoczność zakładki SMTP i przypisanych kont' },
+      { key: 'manage', label: 'Zarządzanie', hint: 'Dodawanie, edycja i usuwanie kont SMTP' },
     ],
   },
   {
@@ -54,50 +47,19 @@ export const RESOURCE_META = [
     catalogKey: 'aiConfigs',
     label: 'Integracje AI',
     actions: [
-      { key: 'use', label: 'Używanie' },
-      { key: 'view', label: 'Podgląd zakładki' },
-      { key: 'create', label: 'Dodawanie' },
-      { key: 'edit', label: 'Edycja' },
-      { key: 'delete', label: 'Usuwanie' },
+      { key: 'use', label: 'Używanie', hint: 'Korzystanie z przypisanych kluczy AI w Analizie AI' },
+      { key: 'view', label: 'Podgląd zakładki', hint: 'Widoczność zakładki Integracje AI i przypisanych konfiguracji' },
+      { key: 'manage', label: 'Zarządzanie', hint: 'Dodawanie, edycja i usuwanie konfiguracji AI' },
     ],
   },
 ];
 
 export function createEmptyRolePermissions() {
   return {
-    ENDPOINTS: {
-      use: true,
-      view: false,
-      create: false,
-      edit: false,
-      delete: false,
-      test: false,
-      allVisible: false,
-    },
-    KEYWORDS: {
-      use: true,
-      view: false,
-      create: false,
-      edit: false,
-      delete: false,
-      allVisible: false,
-    },
-    SMTP: {
-      use: true,
-      view: false,
-      create: false,
-      edit: false,
-      delete: false,
-      allVisible: false,
-    },
-    AI_CONFIGS: {
-      use: true,
-      view: false,
-      create: false,
-      edit: false,
-      delete: false,
-      allVisible: false,
-    },
+    ENDPOINTS: { use: true, view: false, manage: false, allVisible: false },
+    KEYWORDS: { use: true, view: false, manage: false, allVisible: false },
+    SMTP: { use: true, view: false, manage: false, allVisible: false },
+    AI_CONFIGS: { use: true, view: false, manage: false, allVisible: false },
   };
 }
 
@@ -183,22 +145,21 @@ export function isCurrentUserAdmin() {
 export function getResourcePermissions(resourceType) {
   const permKey = toPermissionKey(resourceType);
   if (!permKey) {
-    return { use: false, view: false, create: false, edit: false, delete: false, test: false, allVisible: false };
+    return { use: false, view: false, manage: false, allVisible: false };
   }
   if (permissionsState?.isAdmin) {
-    return { use: true, view: true, create: true, edit: true, delete: true, test: true, allVisible: true };
+    return { use: true, view: true, manage: true, allVisible: true };
   }
   const section = permissionsState?.permissions?.[permKey];
   if (!section) {
-    return { use: false, view: false, create: false, edit: false, delete: false, test: false, allVisible: false };
+    return { use: false, view: false, manage: false, allVisible: false };
   }
+  const manage = Boolean(section.manage);
+  const view = Boolean(section.view) || manage;
   return {
     use: Boolean(section.use),
-    view: Boolean(section.view),
-    create: Boolean(section.create),
-    edit: Boolean(section.edit),
-    delete: Boolean(section.delete),
-    test: Boolean(section.test),
+    view,
+    manage,
     allVisible: Boolean(section.allVisible),
   };
 }
@@ -206,20 +167,15 @@ export function getResourcePermissions(resourceType) {
 export function hasResourceAction(resourceType, action) {
   if (permissionsState?.isAdmin) return true;
   const perms = getResourcePermissions(resourceType);
-  return Boolean(perms[String(action || '').toLowerCase()]);
+  const key = String(action || '').toLowerCase();
+  if (key === 'view') return Boolean(perms.view || perms.manage);
+  return Boolean(perms[key]);
 }
 
 export function canViewResourceTab(resourceType) {
   if (permissionsState?.isAdmin) return true;
-  const norm = normalizeResourceType(resourceType);
-  const perms = getResourcePermissions(norm);
-  return Boolean(
-    perms.view ||
-      perms.create ||
-      perms.edit ||
-      perms.delete ||
-      (norm === RESOURCE_TYPES.ENDPOINT && perms.test)
-  );
+  const perms = getResourcePermissions(resourceType);
+  return Boolean(perms.view || perms.manage);
 }
 
 export function canAccessResource(resourceType, resourceId) {

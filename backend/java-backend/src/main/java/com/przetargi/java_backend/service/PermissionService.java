@@ -4,8 +4,6 @@ import com.przetargi.java_backend.dto.RolePermissionsDto;
 import com.przetargi.java_backend.dto.UserPermissionsDto;
 import com.przetargi.java_backend.entity.AiConfig;
 import com.przetargi.java_backend.entity.ApiEndpoint;
-import com.przetargi.java_backend.entity.AppGroup;
-import com.przetargi.java_backend.entity.AppGroupMember;
 import com.przetargi.java_backend.entity.AppRole;
 import com.przetargi.java_backend.entity.KeywordCategory;
 import com.przetargi.java_backend.entity.ResourceAccessGrant;
@@ -17,8 +15,6 @@ import com.przetargi.java_backend.entity.enums.ResourceType;
 import com.przetargi.java_backend.entity.enums.Role;
 import com.przetargi.java_backend.repository.AiConfigRepository;
 import com.przetargi.java_backend.repository.ApiEndpointRepository;
-import com.przetargi.java_backend.repository.AppGroupMemberRepository;
-import com.przetargi.java_backend.repository.AppGroupRepository;
 import com.przetargi.java_backend.repository.AppRoleRepository;
 import com.przetargi.java_backend.repository.KeywordCategoryRepository;
 import com.przetargi.java_backend.repository.ResourceAccessGrantRepository;
@@ -26,6 +22,7 @@ import com.przetargi.java_backend.repository.SmtpAccountRepository;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
@@ -46,8 +43,6 @@ public class PermissionService {
 
     private final AppRoleRepository appRoleRepository;
     private final ResourceAccessGrantRepository grantRepository;
-    private final AppGroupMemberRepository groupMemberRepository;
-    private final AppGroupRepository groupRepository;
     private final ApiEndpointRepository endpointRepository;
     private final KeywordCategoryRepository keywordCategoryRepository;
     private final SmtpAccountRepository smtpAccountRepository;
@@ -57,8 +52,6 @@ public class PermissionService {
     public PermissionService(
             AppRoleRepository appRoleRepository,
             ResourceAccessGrantRepository grantRepository,
-            AppGroupMemberRepository groupMemberRepository,
-            AppGroupRepository groupRepository,
             ApiEndpointRepository endpointRepository,
             KeywordCategoryRepository keywordCategoryRepository,
             SmtpAccountRepository smtpAccountRepository,
@@ -67,8 +60,6 @@ public class PermissionService {
     ) {
         this.appRoleRepository = appRoleRepository;
         this.grantRepository = grantRepository;
-        this.groupMemberRepository = groupMemberRepository;
-        this.groupRepository = groupRepository;
         this.endpointRepository = endpointRepository;
         this.keywordCategoryRepository = keywordCategoryRepository;
         this.smtpAccountRepository = smtpAccountRepository;
@@ -80,16 +71,44 @@ public class PermissionService {
         return user != null && user.getRole() == Role.ROLE_ADMIN;
     }
 
+    /**
+     * Bezpieczny odczyt zarówno nowego formatu ({use, view, manage, allVisible}),
+     * jak i starszego formatu z polami create/edit/delete (traktuje którekolwiek true jako manage=true i view=true).
+     */
     public RolePermissionsDto parsePermissionsJson(String json) {
         if (json == null || json.isBlank()) {
             return RolePermissionsDto.defaultUser();
         }
         try {
-            RolePermissionsDto parsed = objectMapper.readValue(json, RolePermissionsDto.class);
-            return parsed != null ? parsed.normalized() : RolePermissionsDto.defaultUser();
+            JsonNode root = objectMapper.readTree(json);
+            if (root == null || !root.isObject()) {
+                return RolePermissionsDto.defaultUser();
+            }
+            return new RolePermissionsDto(
+                    parseSection(root.path("ENDPOINTS")),
+                    parseSection(root.path("KEYWORDS")),
+                    parseSection(root.path("SMTP")),
+                    parseSection(root.path("AI_CONFIGS"))
+            ).normalized();
         } catch (Exception e) {
             return RolePermissionsDto.defaultUser();
         }
+    }
+
+    private RolePermissionsDto.ResourcePermission parseSection(JsonNode sectionNode) {
+        if (sectionNode == null || sectionNode.isMissingNode() || sectionNode.isNull() || !sectionNode.isObject()) {
+            return RolePermissionsDto.ResourcePermission.empty();
+        }
+        boolean use = sectionNode.path("use").asBoolean(false);
+        boolean allVisible = sectionNode.path("allVisible").asBoolean(false);
+        boolean legacyManage = sectionNode.path("create").asBoolean(false)
+                || sectionNode.path("edit").asBoolean(false)
+                || sectionNode.path("delete").asBoolean(false);
+        boolean manage = sectionNode.has("manage")
+                ? sectionNode.path("manage").asBoolean(false)
+                : legacyManage;
+        boolean view = sectionNode.path("view").asBoolean(false) || manage;
+        return new RolePermissionsDto.ResourcePermission(use, view, manage, allVisible);
     }
 
     public String serializePermissions(RolePermissionsDto permissions) {
@@ -140,34 +159,23 @@ public class PermissionService {
         if (perms == null || type == null || action == null) {
             return false;
         }
-        return switch (type) {
-            case ENDPOINT -> {
-                RolePermissionsDto.EndpointPermissions ep = perms.endpoints();
-                if (ep == null) yield false;
-                yield switch (action) {
-                    case USE -> ep.use();
-                    case VIEW -> ep.view();
-                    case CREATE -> ep.create();
-                    case EDIT -> ep.edit();
-                    case DELETE -> ep.delete();
-                    case TEST -> ep.test();
-                };
-            }
-            case KEYWORD_CATEGORY -> checkStandardAction(perms.keywords(), action);
-            case SMTP_ACCOUNT -> checkStandardAction(perms.smtp(), action);
-            case AI_CONFIG -> checkStandardAction(perms.aiConfigs(), action);
+        RolePermissionsDto.ResourcePermission section = getSection(perms, type);
+        if (section == null) {
+            return false;
+        }
+        return switch (action) {
+            case USE -> section.use();
+            case VIEW -> section.view() || section.manage();
+            case MANAGE -> section.manage();
         };
     }
 
-    private boolean checkStandardAction(RolePermissionsDto.StandardPermissions sp, ResourceAction action) {
-        if (sp == null) return false;
-        return switch (action) {
-            case USE -> sp.use();
-            case VIEW -> sp.view();
-            case CREATE -> sp.create();
-            case EDIT -> sp.edit();
-            case DELETE -> sp.delete();
-            case TEST -> false;
+    private RolePermissionsDto.ResourcePermission getSection(RolePermissionsDto perms, ResourceType type) {
+        return switch (type) {
+            case ENDPOINT -> perms.endpoints();
+            case KEYWORD_CATEGORY -> perms.keywords();
+            case SMTP_ACCOUNT -> perms.smtp();
+            case AI_CONFIG -> perms.aiConfigs();
         };
     }
 
@@ -216,14 +224,14 @@ public class PermissionService {
 
     public boolean hasAllVisibleInPermissions(RolePermissionsDto perms, ResourceType type) {
         if (perms == null || type == null) return false;
-        return switch (type) {
-            case ENDPOINT -> perms.endpoints() != null && perms.endpoints().allVisible();
-            case KEYWORD_CATEGORY -> perms.keywords() != null && perms.keywords().allVisible();
-            case SMTP_ACCOUNT -> perms.smtp() != null && perms.smtp().allVisible();
-            case AI_CONFIG -> perms.aiConfigs() != null && perms.aiConfigs().allVisible();
-        };
+        RolePermissionsDto.ResourcePermission section = getSection(perms, type);
+        return section != null && section.allVisible();
     }
 
+    /**
+     * Dostęp do konkretnego obiektu WYŁĄCZNIE na podstawie roli użytkownika:
+     * allVisible na roli LUB grant (target_type = ROLE, target_id = appRoleId).
+     */
     @Transactional(readOnly = true)
     public boolean canAccessResource(User user, ResourceType type, Long resourceId) {
         if (user == null || type == null || resourceId == null) {
@@ -233,20 +241,10 @@ public class PermissionService {
             return true;
         }
         Long appRoleId = resolveEffectiveAppRoleId(user);
-        if (appRoleId != null && grantRepository.existsByResourceTypeAndResourceIdAndTargetTypeAndTargetId(
-                type, resourceId, GrantTargetType.ROLE, appRoleId)) {
-            return true;
-        }
-        if (user.getId() != null && grantRepository.existsByResourceTypeAndResourceIdAndTargetTypeAndTargetId(
-                type, resourceId, GrantTargetType.USER, user.getId())) {
-            return true;
-        }
-        Set<Long> groupIds = getUserGroupIdsWithParents(user.getId());
-        if (!groupIds.isEmpty() && grantRepository.existsByResourceTypeAndResourceIdAndTargetTypeAndTargetIdIn(
-                type, resourceId, GrantTargetType.GROUP, groupIds)) {
-            return true;
-        }
-        return false;
+        return appRoleId != null
+                && grantRepository.existsByResourceTypeAndResourceIdAndTargetTypeAndTargetId(
+                        type, resourceId, GrantTargetType.ROLE, appRoleId
+                );
     }
 
     @Transactional(readOnly = true)
@@ -267,7 +265,7 @@ public class PermissionService {
         if (hasAllVisible(user, type)) {
             return;
         }
-        Set<Long> allowed = getExplicitGrantedResourceIds(user, type);
+        Set<Long> allowed = getRoleGrantedResourceIds(user, type);
         for (Long id : resourceIds) {
             if (id != null && !allowed.contains(id)) {
                 throw new AccessDeniedException(
@@ -285,7 +283,7 @@ public class PermissionService {
         if (hasAllVisible(user, type)) {
             return getAllExistingResourceIds(type);
         }
-        return getExplicitGrantedResourceIds(user, type);
+        return getRoleGrantedResourceIds(user, type);
     }
 
     @Transactional(readOnly = true)
@@ -295,16 +293,13 @@ public class PermissionService {
             List<T> items,
             Function<T, Long> idExtractor
     ) {
-        if (items == null || items.isEmpty()) {
-            return List.of();
-        }
-        if (user == null || type == null) {
+        if (items == null || items.isEmpty() || user == null || type == null) {
             return List.of();
         }
         if (hasAllVisible(user, type)) {
             return items;
         }
-        Set<Long> allowedIds = getExplicitGrantedResourceIds(user, type);
+        Set<Long> allowedIds = getRoleGrantedResourceIds(user, type);
         if (allowedIds.isEmpty()) {
             return List.of();
         }
@@ -318,22 +313,20 @@ public class PermissionService {
         return filtered;
     }
 
+    /**
+     * Przy tworzeniu nowego zasobu przez nie-admina dodaje grant wyłącznie dla roli twórcy,
+     * jeśli ta rola nie ma włączonego allVisible.
+     */
     @Transactional
     public void grantCreatorAccess(User user, ResourceType type, Long resourceId) {
-        if (user == null || type == null || resourceId == null || isAdmin(user)) {
+        if (user == null || type == null || resourceId == null || isAdmin(user) || hasAllVisible(user, type)) {
             return;
         }
         Long appRoleId = resolveEffectiveAppRoleId(user);
-        if (appRoleId != null) {
-            if (!grantRepository.existsByResourceTypeAndResourceIdAndTargetTypeAndTargetId(
-                    type, resourceId, GrantTargetType.ROLE, appRoleId)) {
-                grantRepository.save(new ResourceAccessGrant(type, resourceId, GrantTargetType.ROLE, appRoleId));
-            }
-        } else if (user.getId() != null) {
-            if (!grantRepository.existsByResourceTypeAndResourceIdAndTargetTypeAndTargetId(
-                    type, resourceId, GrantTargetType.USER, user.getId())) {
-                grantRepository.save(new ResourceAccessGrant(type, resourceId, GrantTargetType.USER, user.getId()));
-            }
+        if (appRoleId != null
+                && !grantRepository.existsByResourceTypeAndResourceIdAndTargetTypeAndTargetId(
+                        type, resourceId, GrantTargetType.ROLE, appRoleId)) {
+            grantRepository.save(new ResourceAccessGrant(type, resourceId, GrantTargetType.ROLE, appRoleId));
         }
     }
 
@@ -343,14 +336,6 @@ public class PermissionService {
             return;
         }
         grantRepository.deleteByResourceTypeAndResourceId(type, resourceId);
-    }
-
-    @Transactional
-    public void cleanupTargetGrants(GrantTargetType targetType, Long targetId) {
-        if (targetType == null || targetId == null) {
-            return;
-        }
-        grantRepository.deleteByTargetTypeAndTargetId(targetType, targetId);
     }
 
     @Transactional(readOnly = true)
@@ -368,7 +353,7 @@ public class PermissionService {
             if (allVis) {
                 accessibleIdsByType.put(type.name(), List.of());
             } else {
-                List<Long> ids = new ArrayList<>(getExplicitGrantedResourceIds(user, type));
+                List<Long> ids = new ArrayList<>(getRoleGrantedResourceIds(user, type));
                 ids.sort(Long::compareTo);
                 accessibleIdsByType.put(type.name(), ids);
             }
@@ -387,7 +372,7 @@ public class PermissionService {
         );
     }
 
-    private Set<Long> getExplicitGrantedResourceIds(User user, ResourceType type) {
+    private Set<Long> getRoleGrantedResourceIds(User user, ResourceType type) {
         Set<Long> allowed = new LinkedHashSet<>();
         Long appRoleId = resolveEffectiveAppRoleId(user);
         if (appRoleId != null) {
@@ -396,44 +381,7 @@ public class PermissionService {
                 allowed.add(g.getResourceId());
             }
         }
-        if (user.getId() != null) {
-            for (ResourceAccessGrant g : grantRepository.findByTargetTypeAndTargetIdAndResourceType(
-                    GrantTargetType.USER, user.getId(), type)) {
-                allowed.add(g.getResourceId());
-            }
-            Set<Long> groupIds = getUserGroupIdsWithParents(user.getId());
-            if (!groupIds.isEmpty()) {
-                for (ResourceAccessGrant g : grantRepository.findByTargetTypeAndTargetIdInAndResourceType(
-                        GrantTargetType.GROUP, groupIds, type)) {
-                    allowed.add(g.getResourceId());
-                }
-            }
-        }
         return allowed;
-    }
-
-    private Set<Long> getUserGroupIdsWithParents(Long userId) {
-        if (userId == null) {
-            return Set.of();
-        }
-        List<AppGroupMember> memberships = groupMemberRepository.findByUserId(userId);
-        if (memberships.isEmpty()) {
-            return Set.of();
-        }
-        Set<Long> ids = new LinkedHashSet<>();
-        for (AppGroupMember gm : memberships) {
-            if (gm.getGroupId() != null) {
-                ids.add(gm.getGroupId());
-            }
-        }
-        if (!ids.isEmpty()) {
-            for (AppGroup g : groupRepository.findAllById(ids)) {
-                if (g.getParentId() != null) {
-                    ids.add(g.getParentId());
-                }
-            }
-        }
-        return ids;
     }
 
     private Long resolveEffectiveAppRoleId(User user) {
@@ -469,10 +417,7 @@ public class PermissionService {
         String actionLabel = switch (action) {
             case USE -> "używania";
             case VIEW -> "podglądu";
-            case CREATE -> "dodawania";
-            case EDIT -> "edycji";
-            case DELETE -> "usuwania";
-            case TEST -> "testowania";
+            case MANAGE -> "zarządzania";
         };
         return "Brak uprawnień do " + actionLabel + " zasobu: " + describeResource(type) + ".";
     }

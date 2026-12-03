@@ -404,7 +404,7 @@ export default function EndpointsTable({
                           <button
                             type="button"
                             onClick={() => onOpenAccess(ep)}
-                            title="Ustaw, które role, grupy i użytkownicy mają dostęp do tego endpointu"
+                            title="Ustaw, które role mają dostęp do tego endpointu"
                             className={`col-span-2 inline-flex items-center justify-center gap-1.5 px-2 py-1.5 border rounded-lg font-bold text-xs cursor-pointer transition ${
                               grantCount > 0
                                 ? 'bg-amber-100 hover:bg-amber-200 border-amber-600 text-black'

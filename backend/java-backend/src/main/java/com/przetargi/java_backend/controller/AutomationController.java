@@ -67,9 +67,7 @@ public class AutomationController {
                 ResourceType.SMTP_ACCOUNT,
                 ResourceAction.VIEW,
                 ResourceAction.USE,
-                ResourceAction.CREATE,
-                ResourceAction.EDIT,
-                ResourceAction.DELETE
+                ResourceAction.MANAGE
         );
         List<SmtpAccountDto> all = smtpAccountService.getAllAccounts();
         return ResponseEntity.ok(
@@ -80,7 +78,7 @@ public class AutomationController {
     @PostMapping("/smtp-accounts")
     public ResponseEntity<SmtpAccountDto> createSmtpAccount(@RequestBody SmtpAccountRequest incoming) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.SMTP_ACCOUNT, ResourceAction.CREATE);
+        permissionService.requireAction(user, ResourceType.SMTP_ACCOUNT, ResourceAction.MANAGE);
         SmtpAccountDto saved = smtpAccountService.createAccount(incoming);
         permissionService.grantCreatorAccess(user, ResourceType.SMTP_ACCOUNT, saved.id());
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
@@ -92,7 +90,7 @@ public class AutomationController {
             @RequestBody SmtpAccountRequest incoming
     ) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.SMTP_ACCOUNT, ResourceAction.EDIT);
+        permissionService.requireAction(user, ResourceType.SMTP_ACCOUNT, ResourceAction.MANAGE);
         permissionService.requireResourceAccess(user, ResourceType.SMTP_ACCOUNT, id);
         return ResponseEntity.ok(smtpAccountService.updateAccount(id, incoming));
     }
@@ -100,7 +98,7 @@ public class AutomationController {
     @DeleteMapping("/smtp-accounts/{id}")
     public ResponseEntity<Void> deleteSmtpAccount(@PathVariable Long id) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.SMTP_ACCOUNT, ResourceAction.DELETE);
+        permissionService.requireAction(user, ResourceType.SMTP_ACCOUNT, ResourceAction.MANAGE);
         permissionService.requireResourceAccess(user, ResourceType.SMTP_ACCOUNT, id);
         smtpAccountService.deleteAccount(id);
         permissionService.cleanupResourceGrants(ResourceType.SMTP_ACCOUNT, id);

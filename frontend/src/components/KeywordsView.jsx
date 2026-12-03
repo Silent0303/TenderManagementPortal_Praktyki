@@ -26,9 +26,10 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
 export default function KeywordsView() {
   const { isAdmin, hasAction } = useUserPermissions();
-  const canCreate = hasAction(RESOURCE_TYPES.KEYWORD, 'create');
-  const canEdit = hasAction(RESOURCE_TYPES.KEYWORD, 'edit');
-  const canDelete = hasAction(RESOURCE_TYPES.KEYWORD, 'delete');
+  const canManage = hasAction(RESOURCE_TYPES.KEYWORD, 'manage');
+  const canCreate = canManage;
+  const canEdit = canManage;
+  const canDelete = canManage;
 
   const [categories, setCategories] = useState([]);
   const [grantSummaries, setGrantSummaries] = useState({});
@@ -343,7 +344,7 @@ export default function KeywordsView() {
         resourceTypeLabel="Kategoria słów kluczowych"
         resourceId={accessModalCategory?.id}
         resourceName={accessModalCategory?.name}
-        usageHint="Wybierz, które role, grupy lub użytkownicy mogą korzystać z tej kategorii słów kluczowych w Wyszukiwarce oraz w profilach Automatyzacji."
+        usageHint="Wybierz, które role mogą korzystać z tej kategorii słów kluczowych w Wyszukiwarce oraz w profilach Automatyzacji."
         onClose={() => setAccessModalCategory(null)}
         onSaved={() => fetchCategories()}
       />

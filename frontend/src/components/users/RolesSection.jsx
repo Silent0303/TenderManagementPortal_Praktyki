@@ -26,11 +26,8 @@ function summarizeResourcePerms(permsSection, isAllVisible, grantCount) {
   if (!permsSection) return 'Brak';
   const tags = [];
   if (permsSection.use) tags.push('Uż');
-  if (permsSection.view) tags.push('Podgl');
-  if (permsSection.create) tags.push('Dod');
-  if (permsSection.edit) tags.push('Ed');
-  if (permsSection.delete) tags.push('Us');
-  if (permsSection.test) tags.push('Test');
+  if (permsSection.view || permsSection.manage) tags.push('Podgl');
+  if (permsSection.manage) tags.push('Zarz');
   const vis = isAllVisible ? 'wszystkie' : `${grantCount} szt.`;
   return tags.length > 0 ? `${tags.join('/')} (${vis})` : `Brak (${vis})`;
 }
@@ -68,11 +65,21 @@ export default function RolesSection({
     setName(role.name || '');
     setDescription(role.description || '');
     const base = createEmptyRolePermissions();
+    const normSection = (src, fallback) => {
+      const manage = Boolean(src?.manage);
+      const view = Boolean(src?.view) || manage;
+      return {
+        use: src?.use !== undefined ? Boolean(src.use) : fallback.use,
+        view,
+        manage,
+        allVisible: Boolean(src?.allVisible),
+      };
+    };
     setPermissions({
-      ENDPOINTS: { ...base.ENDPOINTS, ...(role.permissions?.ENDPOINTS || {}) },
-      KEYWORDS: { ...base.KEYWORDS, ...(role.permissions?.KEYWORDS || {}) },
-      SMTP: { ...base.SMTP, ...(role.permissions?.SMTP || {}) },
-      AI_CONFIGS: { ...base.AI_CONFIGS, ...(role.permissions?.AI_CONFIGS || {}) },
+      ENDPOINTS: normSection(role.permissions?.ENDPOINTS, base.ENDPOINTS),
+      KEYWORDS: normSection(role.permissions?.KEYWORDS, base.KEYWORDS),
+      SMTP: normSection(role.permissions?.SMTP, base.SMTP),
+      AI_CONFIGS: normSection(role.permissions?.AI_CONFIGS, base.AI_CONFIGS),
     });
     const baseGrants = createEmptyResourceGrants();
     setResourceGrants({
@@ -84,13 +91,20 @@ export default function RolesSection({
   };
 
   const togglePermFlag = (permKey, flagKey) => {
-    setPermissions((prev) => ({
-      ...prev,
-      [permKey]: {
-        ...prev[permKey],
-        [flagKey]: !prev[permKey]?.[flagKey],
-      },
-    }));
+    setPermissions((prev) => {
+      const curr = prev[permKey] || {};
+      const nextVal = !curr[flagKey];
+      const nextSection = { ...curr, [flagKey]: nextVal };
+      if (flagKey === 'manage' && nextVal) {
+        nextSection.view = true;
+      } else if (flagKey === 'view' && !nextVal) {
+        nextSection.manage = false;
+      }
+      return {
+        ...prev,
+        [permKey]: nextSection,
+      };
+    });
   };
 
   const toggleResourceGrant = (resourceType, resourceId) => {
@@ -130,7 +144,7 @@ export default function RolesSection({
             Role, Uprawnienia i Widoczność Zasobów (RBAC)
           </h2>
           <p className="text-xs font-medium text-black">
-            Uprawnienia i widoczność zasobów są zapisywane w bazie danych i twardo egzekwowane po stronie API. Rola systemowa{' '}
+            Dostęp do zasobów (Endpointy, Słowa kluczowe, SMTP, Integracje AI) opiera się wyłącznie na przypisanej roli. Zaznaczenie „Zarządzanie” automatycznie włącza „Podgląd zakładki”. Rola systemowa{' '}
             <b>Administrator</b> zawsze zachowuje pełny dostęp.
           </p>
         </div>
@@ -214,7 +228,7 @@ export default function RolesSection({
           </div>
         </div>
 
-        {/* Matryca 4 zasobów */}
+        {/* Matryca 4 zasobów (3 przełączniki + allVisible) */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {RESOURCE_META.map((meta) => {
             const section = permissions[meta.permKey] || {};
@@ -240,14 +254,15 @@ export default function RolesSection({
                   </label>
                 </div>
 
-                {/* Checkboxy akcji */}
+                {/* 3 przełączniki uprawnień */}
                 <div className="flex flex-wrap gap-2">
                   {meta.actions.map((act) => {
                     const checked = Boolean(section[act.key]);
                     return (
                       <label
                         key={act.key}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer select-none transition ${
+                        title={act.hint}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer select-none transition ${
                           checked
                             ? 'bg-blue-100 border-blue-600 text-black'
                             : 'bg-white border-slate-300 text-slate-700 hover:bg-blue-50'

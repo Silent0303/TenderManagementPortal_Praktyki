@@ -6,12 +6,9 @@ import com.przetargi.java_backend.dto.GroupRequest;
 import com.przetargi.java_backend.entity.AppGroup;
 import com.przetargi.java_backend.entity.AppGroupMember;
 import com.przetargi.java_backend.entity.User;
-import com.przetargi.java_backend.entity.enums.GrantTargetType;
 import com.przetargi.java_backend.repository.AppGroupMemberRepository;
 import com.przetargi.java_backend.repository.AppGroupRepository;
-import com.przetargi.java_backend.repository.ResourceAccessGrantRepository;
 import com.przetargi.java_backend.repository.UserRepository;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,27 +22,15 @@ public class GroupService {
     private final AppGroupRepository groupRepository;
     private final AppGroupMemberRepository memberRepository;
     private final UserRepository userRepository;
-    private final ResourceAccessGrantRepository grantRepository;
-
-    @Autowired
-    public GroupService(
-            AppGroupRepository groupRepository,
-            AppGroupMemberRepository memberRepository,
-            UserRepository userRepository,
-            ResourceAccessGrantRepository grantRepository
-    ) {
-        this.groupRepository = groupRepository;
-        this.memberRepository = memberRepository;
-        this.userRepository = userRepository;
-        this.grantRepository = grantRepository;
-    }
 
     public GroupService(
             AppGroupRepository groupRepository,
             AppGroupMemberRepository memberRepository,
             UserRepository userRepository
     ) {
-        this(groupRepository, memberRepository, userRepository, null);
+        this.groupRepository = groupRepository;
+        this.memberRepository = memberRepository;
+        this.userRepository = userRepository;
     }
 
     @Transactional(readOnly = true)
@@ -193,14 +178,8 @@ public class GroupService {
         }
         List<AppGroup> children = groupRepository.findByParentIdOrderByIdAsc(id);
         for (AppGroup child : children) {
-            if (grantRepository != null) {
-                grantRepository.deleteByTargetTypeAndTargetId(GrantTargetType.GROUP, child.getId());
-            }
             memberRepository.deleteByGroupId(child.getId());
             groupRepository.deleteById(child.getId());
-        }
-        if (grantRepository != null) {
-            grantRepository.deleteByTargetTypeAndTargetId(GrantTargetType.GROUP, id);
         }
         memberRepository.deleteByGroupId(id);
         groupRepository.deleteById(id);

@@ -48,10 +48,7 @@ public class AdminApiEndpointController {
                 ResourceType.ENDPOINT,
                 ResourceAction.VIEW,
                 ResourceAction.USE,
-                ResourceAction.CREATE,
-                ResourceAction.EDIT,
-                ResourceAction.DELETE,
-                ResourceAction.TEST
+                ResourceAction.MANAGE
         );
         List<ApiEndpointDto> all = endpointService.getAllOrdered();
         return ResponseEntity.ok(permissionService.filterAccessible(user, ResourceType.ENDPOINT, all, ApiEndpointDto::getId));
@@ -60,7 +57,7 @@ public class AdminApiEndpointController {
     @PostMapping
     public ResponseEntity<ApiEndpointDto> createEndpoint(@RequestBody EndpointRequest request) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.ENDPOINT, ResourceAction.CREATE);
+        permissionService.requireAction(user, ResourceType.ENDPOINT, ResourceAction.MANAGE);
         ApiEndpointDto saved = endpointService.createEndpoint(
                 request.name(),
                 request.url(),
@@ -81,7 +78,7 @@ public class AdminApiEndpointController {
             @RequestBody EndpointRequest request
     ) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.ENDPOINT, ResourceAction.EDIT);
+        permissionService.requireAction(user, ResourceType.ENDPOINT, ResourceAction.MANAGE);
         permissionService.requireResourceAccess(user, ResourceType.ENDPOINT, id);
         ApiEndpointDto saved = endpointService.updateEndpoint(
                 id,
@@ -103,7 +100,7 @@ public class AdminApiEndpointController {
             @RequestBody NotesRequest request
     ) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.ENDPOINT, ResourceAction.EDIT);
+        permissionService.requireAction(user, ResourceType.ENDPOINT, ResourceAction.MANAGE);
         permissionService.requireResourceAccess(user, ResourceType.ENDPOINT, id);
         return ResponseEntity.ok(endpointService.updateEndpointNotes(id, request.notes()));
     }
@@ -111,7 +108,7 @@ public class AdminApiEndpointController {
     @PatchMapping("/{id}/toggle")
     public ResponseEntity<ApiEndpointDto> toggleActive(@PathVariable Long id) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.ENDPOINT, ResourceAction.EDIT);
+        permissionService.requireAction(user, ResourceType.ENDPOINT, ResourceAction.MANAGE);
         permissionService.requireResourceAccess(user, ResourceType.ENDPOINT, id);
         return ResponseEntity.ok(endpointService.toggleActive(id));
     }
@@ -119,7 +116,7 @@ public class AdminApiEndpointController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteEndpoint(@PathVariable Long id) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.ENDPOINT, ResourceAction.DELETE);
+        permissionService.requireAction(user, ResourceType.ENDPOINT, ResourceAction.MANAGE);
         permissionService.requireResourceAccess(user, ResourceType.ENDPOINT, id);
         endpointService.deleteIfExists(id);
         permissionService.cleanupResourceGrants(ResourceType.ENDPOINT, id);
@@ -129,7 +126,7 @@ public class AdminApiEndpointController {
     @PostMapping("/{id}/test")
     public ResponseEntity<ApiEndpointService.TestConnectionResult> testEndpoint(@PathVariable Long id) {
         User user = currentUserService.requireCurrentUser();
-        permissionService.requireAction(user, ResourceType.ENDPOINT, ResourceAction.TEST);
+        permissionService.requireAnyAction(user, ResourceType.ENDPOINT, ResourceAction.VIEW, ResourceAction.MANAGE);
         permissionService.requireResourceAccess(user, ResourceType.ENDPOINT, id);
         ApiEndpointService.TestConnectionResult result = endpointService.testEndpointConnection(id);
         return result.success()

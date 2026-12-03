@@ -9,9 +9,10 @@ import { Mail, Save, Trash2, Pencil, Plus, ArrowUpDown, Shield } from 'lucide-re
 
 export default function SmtpView() {
   const { isAdmin, hasAction } = useUserPermissions();
-  const canCreate = hasAction(RESOURCE_TYPES.SMTP, 'create');
-  const canEdit = hasAction(RESOURCE_TYPES.SMTP, 'edit');
-  const canDelete = hasAction(RESOURCE_TYPES.SMTP, 'delete');
+  const canManage = hasAction(RESOURCE_TYPES.SMTP, 'manage');
+  const canCreate = canManage;
+  const canEdit = canManage;
+  const canDelete = canManage;
 
   const [smtpAccounts, setSmtpAccounts] = useState([]);
   const [grantSummaries, setGrantSummaries] = useState({});
@@ -174,7 +175,7 @@ export default function SmtpView() {
         resourceTypeLabel="Konto SMTP"
         resourceId={accessModalSmtp?.id}
         resourceName={accessModalSmtp?.name}
-        usageHint="Wybierz, które role, grupy lub użytkownicy mogą korzystać z tego konta SMTP w profilach Automatyzacji oraz podczas ręcznej wysyłki raportów Excel."
+        usageHint="Wybierz, które role mogą korzystać z tego konta SMTP w profilach Automatyzacji oraz podczas ręcznej wysyłki raportów Excel."
         onClose={() => setAccessModalSmtp(null)}
         onSaved={() => fetchSmtpAccounts()}
       />
@@ -342,7 +343,7 @@ export default function SmtpView() {
                         <button
                           type="button"
                           onClick={() => setAccessModalSmtp(acc)}
-                          title="Ustaw, które role, grupy i użytkownicy mają dostęp do tego konta SMTP"
+                          title="Ustaw, które role mają dostęp do tego konta SMTP"
                           className={`flex items-center gap-1 px-3 py-1.5 border rounded-lg font-bold text-xs cursor-pointer transition ${
                             grantCount > 0
                               ? 'bg-amber-100 hover:bg-amber-200 border-amber-600 text-black'

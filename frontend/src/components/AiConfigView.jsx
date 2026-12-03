@@ -78,9 +78,10 @@ function buildConfigUsageMap(usageStatus) {
 
 export default function AiConfigView() {
   const { isAdmin, hasAction } = useUserPermissions();
-  const canCreate = hasAction(RESOURCE_TYPES.AI, 'create');
-  const canEdit = hasAction(RESOURCE_TYPES.AI, 'edit');
-  const canDelete = hasAction(RESOURCE_TYPES.AI, 'delete');
+  const canManage = hasAction(RESOURCE_TYPES.AI, 'manage');
+  const canCreate = canManage;
+  const canEdit = canManage;
+  const canDelete = canManage;
 
   const [configs, setConfigs] = useState([]);
   const [usageByConfigId, setUsageByConfigId] = useState({});
@@ -337,7 +338,7 @@ export default function AiConfigView() {
         resourceTypeLabel="Konfiguracja AI"
         resourceId={accessModalConfig?.id}
         resourceName={accessModalConfig?.name}
-        usageHint="Wybierz, które role, grupy lub użytkownicy mogą korzystać z tej konfiguracji i klucza API w modułach AI aplikacji."
+        usageHint="Wybierz, które role mogą korzystać z tej konfiguracji i klucza API w modułach AI aplikacji."
         onClose={() => setAccessModalConfig(null)}
         onSaved={() => loadConfigs()}
       />
@@ -812,7 +813,7 @@ export default function AiConfigView() {
                           <button
                             type="button"
                             onClick={() => setAccessModalConfig(cfg)}
-                            title="Ustaw, które role, grupy i użytkownicy mają dostęp do tej konfiguracji AI"
+                            title="Ustaw, które role mają dostęp do tej konfiguracji AI"
                             className={`flex items-center gap-1 px-3 py-1.5 border rounded-lg font-bold text-xs cursor-pointer transition ${
                               grantCount > 0
                                 ? 'bg-amber-100 hover:bg-amber-200 border-amber-600 text-black'
