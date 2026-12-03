@@ -1,7 +1,6 @@
 package com.przetargi.java_backend.service;
 
 import com.przetargi.java_backend.repository.AutomationProfileRepository;
-import com.przetargi.java_backend.repository.CronConfigRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,9 +16,9 @@ class AutomationSchedulerServiceTest {
     @Mock
     private AutomationProfileRepository profileRepository;
     @Mock
-    private CronConfigRepository cronConfigRepository;
-    @Mock
     private TenderExecutionService executionService;
+    @Mock
+    private ObservedTenderUpdateService observedTenderUpdateService;
 
     private AutomationSchedulerService schedulerService;
 
@@ -27,8 +26,8 @@ class AutomationSchedulerServiceTest {
     void setUp() {
         schedulerService = new AutomationSchedulerService(
                 profileRepository,
-                cronConfigRepository,
                 executionService,
+                observedTenderUpdateService,
                 new TenderDateService()
         );
     }

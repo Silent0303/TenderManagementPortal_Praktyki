@@ -8,7 +8,6 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 
 public interface FetchRunRepository extends JpaRepository<FetchRun, Long> {
-    List<FetchRun> findAllByOrderByCreatedAtDesc();
     List<FetchRun> findByOwnerUserIdOrTargetUserIdOrderByCreatedAtDesc(Long ownerUserId, Long targetUserId);
 
     @Query("SELECT COUNT(r) FROM FetchRun r WHERE r.ownerUserId = :userId OR r.targetUserId = :userId")

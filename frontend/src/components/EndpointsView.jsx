@@ -28,10 +28,6 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog';
 export default function EndpointsView() {
   const { isAdmin, hasAction } = useUserPermissions();
   const canManage = hasAction(RESOURCE_TYPES.ENDPOINT, 'manage');
-  const canCreate = canManage;
-  const canEdit = canManage;
-  const canDelete = canManage;
-  const canTest = hasAction(RESOURCE_TYPES.ENDPOINT, 'view') || canManage;
 
   const [endpoints, setEndpoints] = useState([]);
   const [grantSummaries, setGrantSummaries] = useState({});
@@ -242,14 +238,11 @@ export default function EndpointsView() {
     <div className="space-y-6 text-black">
       {confirmDialog && (
         <ConfirmModal
-          isOpen={true}
           open={true}
           title={confirmDialog.title}
           message={confirmDialog.message}
-          description={confirmDialog.message}
           onConfirm={confirmDialog.onConfirm}
           onCancel={closeConfirm}
-          onClose={closeConfirm}
         />
       )}
 
@@ -303,7 +296,7 @@ export default function EndpointsView() {
         </div>
       )}
 
-      {canCreate && <EndpointCreateForm onCreate={handleCreate} />}
+      {canManage && <EndpointCreateForm onCreate={handleCreate} />}
 
       <EndpointsTable
         endpoints={paginatedEndpoints}
@@ -326,9 +319,7 @@ export default function EndpointsView() {
         onOpenAccess={isAdmin ? (ep) => setAccessModalEndpoint(ep) : null}
         onConfirmDelete={confirmDelete}
         grantSummaries={grantSummaries}
-        canEdit={canEdit}
-        canDelete={canDelete}
-        canTest={canTest}
+        canManage={canManage}
       />
     </div>
   );

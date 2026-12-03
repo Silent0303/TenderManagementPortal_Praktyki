@@ -29,11 +29,6 @@ export const getRuns = async () => {
   return res.data || [];
 };
 
-export const getReportsBadge = async () => {
-  const res = await api.get('/automation/runs/badge');
-  return res.data || { totalCount: 0, unreadCount: 0 };
-};
-
 export const markAllRunsRead = async () => {
   await api.patch('/automation/runs/read-all');
 };

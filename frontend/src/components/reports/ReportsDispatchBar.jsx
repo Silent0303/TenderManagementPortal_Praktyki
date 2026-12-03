@@ -1,5 +1,5 @@
 import { Download, Mail, Send } from 'lucide-react';
-import { parseEmailTags } from './reportUtils';
+import { parseEmailTags } from '../automation/automationUtils';
 
 export default function ReportsDispatchBar({
   smtpAccounts,
@@ -34,7 +34,7 @@ export default function ReportsDispatchBar({
             <option value="">Brak SMTP</option>
             {smtpAccounts.map((acc) => (
               <option key={acc.id} value={acc.id}>
-                {acc.name} ({acc.smtpUsername || acc.username})
+                {acc.name} ({acc.smtpUsername})
               </option>
             ))}
           </select>

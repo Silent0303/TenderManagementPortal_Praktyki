@@ -25,24 +25,6 @@ public class TenderResponseDto {
     private OffsetDateTime lastUpdateCheckedAt;
     private OffsetDateTime createdAt;
 
-    public static TenderResponseDto fromEntity(Tender tender) {
-        return TenderResponseDto.builder()
-                .id(tender.getId())
-                .externalId(tender.getExternalId())
-                .title(tender.getTitle())
-                .description(tender.getDescription())
-                .status(tender.getStatus())
-                .score(tender.getScore())
-                .publicationDate(tender.getPublicationDate())
-                .submissionDeadline(tender.getSubmissionDeadline())
-                .groupKey(tender.getGroupKey())
-                .hasUnreadUpdate(tender.getHasUnreadUpdate())
-                .lastUpdatedAt(tender.getLastUpdatedAt())
-                .lastUpdateCheckedAt(tender.getLastUpdateCheckedAt())
-                .createdAt(tender.getCreatedAt())
-                .build();
-    }
-
     public static TenderResponseDto fromUserTender(UserTender ut) {
         Tender tender = ut.getTender();
         String mergedDesc = mergeBreakdownWithDescription(ut.getScoreBreakdown(), tender.getDescription());

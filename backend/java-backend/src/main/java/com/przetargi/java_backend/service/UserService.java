@@ -5,7 +5,6 @@ import com.przetargi.java_backend.entity.User;
 import com.przetargi.java_backend.entity.enums.Role;
 import com.przetargi.java_backend.repository.AppRoleRepository;
 import com.przetargi.java_backend.repository.UserRepository;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +20,6 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final AppRoleRepository appRoleRepository;
 
-    @Autowired
     public UserService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
@@ -32,38 +30,15 @@ public class UserService {
         this.appRoleRepository = appRoleRepository;
     }
 
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
-        this(userRepository, passwordEncoder, null);
-    }
-
     @Transactional(readOnly = true)
     public List<UserSummary> getAllUsers() {
         Map<Long, String> roleNamesById = new HashMap<>();
-        if (appRoleRepository != null) {
-            for (AppRole r : appRoleRepository.findAll()) {
-                roleNamesById.put(r.getId(), r.getName());
-            }
+        for (AppRole r : appRoleRepository.findAll()) {
+            roleNamesById.put(r.getId(), r.getName());
         }
         return userRepository.findAll().stream()
                 .map(u -> UserSummary.fromEntity(u, u.getAppRoleId() != null ? roleNamesById.get(u.getAppRoleId()) : null))
                 .toList();
-    }
-
-    @Transactional
-    public UserSummary createUser(String username, String email, String password, String roleStr) {
-        return createUser(username, email, password, roleStr, null, null, null);
-    }
-
-    @Transactional
-    public UserSummary createUser(
-            String username,
-            String email,
-            String password,
-            String roleStr,
-            Integer aiDailyAnalysisLimit,
-            Long aiMonthlyTokenLimit
-    ) {
-        return createUser(username, email, password, roleStr, null, aiDailyAnalysisLimit, aiMonthlyTokenLimit);
     }
 
     @Transactional
@@ -101,25 +76,6 @@ public class UserService {
                 .build();
 
         return UserSummary.fromEntity(userRepository.save(user), resolved.appRoleName());
-    }
-
-    @Transactional
-    public UserSummary updateUser(Long id, String email, String roleStr, Boolean isActive, String currentUsername) {
-        return updateUser(id, email, roleStr, null, isActive, null, null, false, currentUsername);
-    }
-
-    @Transactional
-    public UserSummary updateUser(
-            Long id,
-            String email,
-            String roleStr,
-            Boolean isActive,
-            Integer aiDailyAnalysisLimit,
-            Long aiMonthlyTokenLimit,
-            boolean updateAiLimits,
-            String currentUsername
-    ) {
-        return updateUser(id, email, roleStr, null, isActive, aiDailyAnalysisLimit, aiMonthlyTokenLimit, updateAiLimits, currentUsername);
     }
 
     @Transactional
@@ -188,7 +144,7 @@ public class UserService {
         }
 
         User saved = userRepository.save(user);
-        if (resolvedRoleName == null && saved.getAppRoleId() != null && appRoleRepository != null) {
+        if (resolvedRoleName == null && saved.getAppRoleId() != null) {
             resolvedRoleName = appRoleRepository.findById(saved.getAppRoleId())
                     .map(AppRole::getName)
                     .orElse(null);
@@ -197,7 +153,7 @@ public class UserService {
     }
 
     private ResolvedRoleAssignment resolveRoleAssignment(Long appRoleId, String roleStr) {
-        if (appRoleId != null && appRoleRepository != null) {
+        if (appRoleId != null) {
             AppRole appRole = appRoleRepository.findById(appRoleId)
                     .orElseThrow(() -> new IllegalArgumentException("Nie znaleziono roli o ID: " + appRoleId));
             boolean isAdminAppRole = appRole.isSystem()
@@ -209,14 +165,12 @@ public class UserService {
             );
         }
         Role parsedRole = parseRole(roleStr);
-        if (appRoleRepository != null) {
-            String targetName = parsedRole == Role.ROLE_ADMIN
-                    ? PermissionService.ADMIN_ROLE_NAME
-                    : PermissionService.DEFAULT_USER_ROLE_NAME;
-            AppRole fallback = appRoleRepository.findByNameIgnoreCase(targetName).orElse(null);
-            if (fallback != null) {
-                return new ResolvedRoleAssignment(parsedRole, fallback.getId(), fallback.getName());
-            }
+        String targetName = parsedRole == Role.ROLE_ADMIN
+                ? PermissionService.ADMIN_ROLE_NAME
+                : PermissionService.DEFAULT_USER_ROLE_NAME;
+        AppRole fallback = appRoleRepository.findByNameIgnoreCase(targetName).orElse(null);
+        if (fallback != null) {
+            return new ResolvedRoleAssignment(parsedRole, fallback.getId(), fallback.getName());
         }
         return new ResolvedRoleAssignment(parsedRole, null, null);
     }
@@ -266,10 +220,6 @@ public class UserService {
             Integer aiDailyAnalysisLimit,
             Long aiMonthlyTokenLimit
     ) {
-        public static UserSummary fromEntity(User u) {
-            return fromEntity(u, null);
-        }
-
         public static UserSummary fromEntity(User u, String appRoleName) {
             String effectiveName = appRoleName != null
                     ? appRoleName

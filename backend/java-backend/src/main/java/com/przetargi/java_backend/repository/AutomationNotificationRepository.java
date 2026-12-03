@@ -6,7 +6,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface AutomationNotificationRepository extends JpaRepository<AutomationNotification, Long> {
-    List<AutomationNotification> findTop50ByOrderByCreatedAtDesc();
     List<AutomationNotification> findTop50ByRecipientUserIdOrderByCreatedAtDesc(Long recipientUserId);
     List<AutomationNotification> findByIsReadFalseAndRecipientUserId(Long recipientUserId);
 }

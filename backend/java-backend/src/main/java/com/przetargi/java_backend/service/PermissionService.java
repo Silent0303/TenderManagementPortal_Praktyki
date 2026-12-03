@@ -2,23 +2,15 @@ package com.przetargi.java_backend.service;
 
 import com.przetargi.java_backend.dto.RolePermissionsDto;
 import com.przetargi.java_backend.dto.UserPermissionsDto;
-import com.przetargi.java_backend.entity.AiConfig;
-import com.przetargi.java_backend.entity.ApiEndpoint;
 import com.przetargi.java_backend.entity.AppRole;
-import com.przetargi.java_backend.entity.KeywordCategory;
 import com.przetargi.java_backend.entity.ResourceAccessGrant;
-import com.przetargi.java_backend.entity.SmtpAccount;
 import com.przetargi.java_backend.entity.User;
 import com.przetargi.java_backend.entity.enums.GrantTargetType;
 import com.przetargi.java_backend.entity.enums.ResourceAction;
 import com.przetargi.java_backend.entity.enums.ResourceType;
 import com.przetargi.java_backend.entity.enums.Role;
-import com.przetargi.java_backend.repository.AiConfigRepository;
-import com.przetargi.java_backend.repository.ApiEndpointRepository;
 import com.przetargi.java_backend.repository.AppRoleRepository;
-import com.przetargi.java_backend.repository.KeywordCategoryRepository;
 import com.przetargi.java_backend.repository.ResourceAccessGrantRepository;
-import com.przetargi.java_backend.repository.SmtpAccountRepository;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @Service
 public class PermissionService {
@@ -43,27 +34,15 @@ public class PermissionService {
 
     private final AppRoleRepository appRoleRepository;
     private final ResourceAccessGrantRepository grantRepository;
-    private final ApiEndpointRepository endpointRepository;
-    private final KeywordCategoryRepository keywordCategoryRepository;
-    private final SmtpAccountRepository smtpAccountRepository;
-    private final AiConfigRepository aiConfigRepository;
     private final ObjectMapper objectMapper;
 
     public PermissionService(
             AppRoleRepository appRoleRepository,
             ResourceAccessGrantRepository grantRepository,
-            ApiEndpointRepository endpointRepository,
-            KeywordCategoryRepository keywordCategoryRepository,
-            SmtpAccountRepository smtpAccountRepository,
-            AiConfigRepository aiConfigRepository,
             ObjectMapper objectMapper
     ) {
         this.appRoleRepository = appRoleRepository;
         this.grantRepository = grantRepository;
-        this.endpointRepository = endpointRepository;
-        this.keywordCategoryRepository = keywordCategoryRepository;
-        this.smtpAccountRepository = smtpAccountRepository;
-        this.aiConfigRepository = aiConfigRepository;
         this.objectMapper = objectMapper;
     }
 
@@ -276,17 +255,6 @@ public class PermissionService {
     }
 
     @Transactional(readOnly = true)
-    public Set<Long> getAccessibleResourceIds(User user, ResourceType type) {
-        if (user == null || type == null) {
-            return Set.of();
-        }
-        if (hasAllVisible(user, type)) {
-            return getAllExistingResourceIds(type);
-        }
-        return getRoleGrantedResourceIds(user, type);
-    }
-
-    @Transactional(readOnly = true)
     public <T> List<T> filterAccessible(
             User user,
             ResourceType type,
@@ -389,19 +357,6 @@ public class PermissionService {
         if (user.getAppRoleId() != null) return user.getAppRoleId();
         AppRole resolved = resolveAppRole(user);
         return resolved != null ? resolved.getId() : null;
-    }
-
-    private Set<Long> getAllExistingResourceIds(ResourceType type) {
-        return switch (type) {
-            case ENDPOINT -> endpointRepository.findAll().stream()
-                    .map(ApiEndpoint::getId).collect(Collectors.toCollection(LinkedHashSet::new));
-            case KEYWORD_CATEGORY -> keywordCategoryRepository.findAll().stream()
-                    .map(KeywordCategory::getId).collect(Collectors.toCollection(LinkedHashSet::new));
-            case SMTP_ACCOUNT -> smtpAccountRepository.findAll().stream()
-                    .map(SmtpAccount::getId).collect(Collectors.toCollection(LinkedHashSet::new));
-            case AI_CONFIG -> aiConfigRepository.findAll().stream()
-                    .map(AiConfig::getId).collect(Collectors.toCollection(LinkedHashSet::new));
-        };
     }
 
     private String describeResource(ResourceType type) {

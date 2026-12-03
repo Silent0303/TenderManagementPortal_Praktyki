@@ -179,7 +179,6 @@ export default function AutomationView() {
       scheduleType: effectiveProfileForm.scheduleType,
       cronTime: effectiveProfileForm.cronTime.trim() || '8:00',
       intervalMinutes: Math.max(1, Number(effectiveProfileForm.intervalMinutes) || 60),
-      daysOfWeek: '',
       matchMode: 'OR',
       endpointIds: effectiveProfileForm.selectedEndpointIds.join(','),
       categoryIds: usingQuery ? '' : serializedCategories,
@@ -260,14 +259,11 @@ export default function AutomationView() {
     <div className="space-y-6 text-black">
       {confirmDialog && (
         <ConfirmModal
-          isOpen={true}
           open={true}
           title={confirmDialog.title}
           message={confirmDialog.message}
-          description={confirmDialog.message}
           onConfirm={confirmDialog.onConfirm}
           onCancel={closeConfirm}
-          onClose={closeConfirm}
         />
       )}
 

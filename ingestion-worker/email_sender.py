@@ -49,15 +49,12 @@ def send_excel_email(
         )
 
         port = smtp_cfg.port or 587
-        if port == 465:
-            with smtplib.SMTP_SSL(smtp_cfg.host, port, timeout=15) as server:
-                server.login(smtp_cfg.username, smtp_cfg.password)
-                server.send_message(msg)
-        else:
-            with smtplib.SMTP(smtp_cfg.host, port, timeout=15) as server:
+        smtp_cls = smtplib.SMTP_SSL if port == 465 else smtplib.SMTP
+        with smtp_cls(smtp_cfg.host, port, timeout=15) as server:
+            if port != 465:
                 server.starttls()
-                server.login(smtp_cfg.username, smtp_cfg.password)
-                server.send_message(msg)
+            server.login(smtp_cfg.username, smtp_cfg.password)
+            server.send_message(msg)
 
         return {
             "sent": True,

@@ -1,25 +1,29 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import api from '../api';
 import ConfirmModal from './ConfirmModal';
 import ResourceAccessModal from './ResourceAccessModal';
 import { RESOURCE_TYPES, loadMyPermissions } from '../rolesStore';
 import { useUserPermissions } from '../hooks/useAccessibleResources';
 import { getResourceGrantSummaries } from '../services/rolesApi';
+import { getSmtpAccounts } from '../services/automationApi';
+import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import { useSort } from '../hooks/useSort';
 import { Mail, Save, Trash2, Pencil, Plus, ArrowUpDown, Shield } from 'lucide-react';
 
 export default function SmtpView() {
   const { isAdmin, hasAction } = useUserPermissions();
   const canManage = hasAction(RESOURCE_TYPES.SMTP, 'manage');
-  const canCreate = canManage;
-  const canEdit = canManage;
-  const canDelete = canManage;
 
   const [smtpAccounts, setSmtpAccounts] = useState([]);
   const [grantSummaries, setGrantSummaries] = useState({});
   const [editingSmtpId, setEditingSmtpId] = useState(null);
-  const [confirmDialog, setConfirmDialog] = useState(null);
   const [accessModalSmtp, setAccessModalSmtp] = useState(null);
-  const [sortConfig, setSortConfig] = useState({ key: 'id', dir: 'asc' });
+
+  const { confirmDialog, openConfirm, closeConfirm } = useConfirmDialog();
+  const { toggleSort, sortedItems: sortedAccounts } = useSort(smtpAccounts, {
+    key: 'id',
+    dir: 'asc',
+  });
 
   const [smtpForm, setSmtpForm] = useState({
     name: '',
@@ -31,11 +35,11 @@ export default function SmtpView() {
 
   const fetchSmtpAccounts = useCallback(async () => {
     try {
-      const [res, summaries] = await Promise.all([
-        api.get('/automation/smtp-accounts'),
+      const [accounts, summaries] = await Promise.all([
+        getSmtpAccounts(),
         isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.SMTP).catch(() => ({})) : Promise.resolve({}),
       ]);
-      setSmtpAccounts(res.data || []);
+      setSmtpAccounts(accounts);
       setGrantSummaries(summaries || {});
     } catch (err) {
       console.error('Błąd pobierania kont SMTP:', err);
@@ -45,12 +49,12 @@ export default function SmtpView() {
   useEffect(() => {
     let cancelled = false;
     Promise.all([
-      api.get('/automation/smtp-accounts'),
+      getSmtpAccounts(),
       isAdmin ? getResourceGrantSummaries(RESOURCE_TYPES.SMTP).catch(() => ({})) : Promise.resolve({}),
     ])
-      .then(([res, summaries]) => {
+      .then(([accounts, summaries]) => {
         if (!cancelled) {
-          setSmtpAccounts(res.data || []);
+          setSmtpAccounts(accounts);
           setGrantSummaries(summaries || {});
         }
       })
@@ -77,9 +81,9 @@ export default function SmtpView() {
     setEditingSmtpId(acc.id);
     setSmtpForm({
       name: acc.name || '',
-      smtpHost: acc.smtpHost || acc.host || '',
-      smtpPort: acc.smtpPort ?? acc.port ?? 587,
-      smtpUsername: acc.smtpUsername || acc.username || '',
+      smtpHost: acc.smtpHost || '',
+      smtpPort: acc.smtpPort ?? 587,
+      smtpUsername: acc.smtpUsername || '',
       smtpPassword: '',
     });
   };
@@ -91,15 +95,11 @@ export default function SmtpView() {
     const payload = {
       name: smtpForm.name.trim(),
       smtpHost: smtpForm.smtpHost.trim(),
-      host: smtpForm.smtpHost.trim(),
       smtpPort: Number(smtpForm.smtpPort) || 587,
-      port: Number(smtpForm.smtpPort) || 587,
       smtpUsername: smtpForm.smtpUsername.trim(),
-      username: smtpForm.smtpUsername.trim(),
     };
     if (!editingSmtpId || smtpForm.smtpPassword.trim() !== '') {
       payload.smtpPassword = smtpForm.smtpPassword;
-      payload.password = smtpForm.smtpPassword;
     }
 
     try {
@@ -117,55 +117,26 @@ export default function SmtpView() {
   };
 
   const confirmDeleteSmtp = (acc) => {
-    setConfirmDialog({
+    openConfirm({
       title: 'Usuń konto SMTP',
       message: `Czy na pewno chcesz usunąć konfigurację serwera SMTP "${acc.name}"?`,
       onConfirm: async () => {
-        try {
-          await api.delete(`/automation/smtp-accounts/${acc.id}`);
-          if (editingSmtpId === acc.id) resetSmtpForm();
-          fetchSmtpAccounts();
-        } finally {
-          setConfirmDialog(null);
-        }
+        await api.delete(`/automation/smtp-accounts/${acc.id}`);
+        if (editingSmtpId === acc.id) resetSmtpForm();
+        fetchSmtpAccounts();
       },
     });
   };
-
-  const toggleSort = (key) => {
-    setSortConfig((prev) => ({
-      key,
-      dir: prev.key === key && prev.dir === 'asc' ? 'desc' : 'asc',
-    }));
-  };
-
-  const sortedAccounts = useMemo(() => {
-    const copy = [...smtpAccounts];
-    copy.sort((a, b) => {
-      const { key, dir } = sortConfig;
-      const mult = dir === 'asc' ? 1 : -1;
-      const valA = a[key] ?? '';
-      const valB = b[key] ?? '';
-      if (typeof valA === 'number' && typeof valB === 'number') {
-        return (valA - valB) * mult;
-      }
-      return String(valA).localeCompare(String(valB), 'pl') * mult;
-    });
-    return copy;
-  }, [smtpAccounts, sortConfig]);
 
   return (
     <div className="space-y-6 text-black">
       {confirmDialog && (
         <ConfirmModal
-          isOpen={true}
           open={true}
           title={confirmDialog.title}
           message={confirmDialog.message}
-          description={confirmDialog.message}
           onConfirm={confirmDialog.onConfirm}
-          onCancel={() => setConfirmDialog(null)}
-          onClose={() => setConfirmDialog(null)}
+          onCancel={closeConfirm}
         />
       )}
 
@@ -192,7 +163,7 @@ export default function SmtpView() {
         </div>
       </div>
 
-      {(canCreate || (canEdit && editingSmtpId !== null)) && (
+      {canManage && (
       <form
         onSubmit={handleSaveSmtpAccount}
         className="bg-white p-5 rounded-xl border border-blue-200 grid grid-cols-1 md:grid-cols-6 gap-3 items-end shadow-xs"
@@ -328,15 +299,15 @@ export default function SmtpView() {
               </tr>
             ) : (
               sortedAccounts.map((acc) => {
-                const grantSummary = grantSummaries[acc.id] || grantSummaries[String(acc.id)];
+                const grantSummary = grantSummaries[acc.id];
                 const grantCount = grantSummary?.totalCount || 0;
                 return (
                 <tr key={acc.id} className="hover:bg-blue-50/40">
                   <td className="p-3.5 font-mono font-bold">#{acc.id}</td>
                   <td className="p-3.5 font-extrabold text-black">{acc.name}</td>
-                  <td className="p-3.5 font-mono text-xs">{acc.smtpHost || acc.host}</td>
-                  <td className="p-3.5 font-mono text-xs">{acc.smtpPort ?? acc.port ?? 587}</td>
-                  <td className="p-3.5 font-mono text-xs">{acc.smtpUsername || acc.username}</td>
+                  <td className="p-3.5 font-mono text-xs">{acc.smtpHost}</td>
+                  <td className="p-3.5 font-mono text-xs">{acc.smtpPort ?? 587}</td>
+                  <td className="p-3.5 font-mono text-xs">{acc.smtpUsername}</td>
                   <td className="p-3.5 text-right whitespace-nowrap">
                     <div className="flex items-center justify-end gap-2">
                       {isAdmin && (
@@ -354,23 +325,23 @@ export default function SmtpView() {
                           {grantCount > 0 ? `Dostęp (${grantCount})` : 'Dostęp'}
                         </button>
                       )}
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => handleEditSmtp(acc)}
-                          className="flex items-center gap-1 px-3 py-1.5 bg-white border border-blue-400 hover:bg-blue-50 text-black rounded-lg font-bold text-xs cursor-pointer"
-                        >
-                          <Pencil size={14} /> Edytuj
-                        </button>
-                      )}
-                      {canDelete && (
-                        <button
-                          type="button"
-                          onClick={() => confirmDeleteSmtp(acc)}
-                          className="flex items-center gap-1 px-3 py-1.5 bg-white border border-red-400 hover:bg-red-50 text-black rounded-lg font-bold text-xs cursor-pointer"
-                        >
-                          <Trash2 size={14} /> Usuń
-                        </button>
+                      {canManage && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleEditSmtp(acc)}
+                            className="flex items-center gap-1 px-3 py-1.5 bg-white border border-blue-400 hover:bg-blue-50 text-black rounded-lg font-bold text-xs cursor-pointer"
+                          >
+                            <Pencil size={14} /> Edytuj
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => confirmDeleteSmtp(acc)}
+                            className="flex items-center gap-1 px-3 py-1.5 bg-white border border-red-400 hover:bg-red-50 text-black rounded-lg font-bold text-xs cursor-pointer"
+                          >
+                            <Trash2 size={14} /> Usuń
+                          </button>
+                        </>
                       )}
                     </div>
                   </td>

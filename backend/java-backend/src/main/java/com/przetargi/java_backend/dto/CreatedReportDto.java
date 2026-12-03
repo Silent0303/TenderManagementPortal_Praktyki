@@ -6,8 +6,4 @@ public record CreatedReportDto(
         String sourceType,
         Integer itemsCount,
         String message
-) {
-    public CreatedReportDto(Long runId, String sourceType, Integer itemsCount, String message) {
-        this(runId, null, sourceType, itemsCount, message);
-    }
-}
+) {}

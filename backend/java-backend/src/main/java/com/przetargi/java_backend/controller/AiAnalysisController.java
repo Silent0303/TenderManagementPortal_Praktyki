@@ -7,11 +7,9 @@ import com.przetargi.java_backend.dto.AiAnalysisRunRequest;
 import com.przetargi.java_backend.dto.AiAnalysisSummaryDto;
 import com.przetargi.java_backend.dto.AiUsageStatusDto;
 import com.przetargi.java_backend.dto.TenderResponseDto;
-import com.przetargi.java_backend.exception.AiUsageLimitExceededException;
 import com.przetargi.java_backend.service.AiAnalysisService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -97,21 +95,6 @@ public class AiAnalysisController {
     public ResponseEntity<Void> deleteAnalysis(@PathVariable Long id, Authentication auth) {
         aiAnalysisService.deleteAnalysis(id, auth != null ? auth.getName() : null);
         return ResponseEntity.noContent().build();
-    }
-
-    @ExceptionHandler(AiUsageLimitExceededException.class)
-    public ResponseEntity<ErrorMessage> handleUsageLimitExceeded(AiUsageLimitExceededException ex) {
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(new ErrorMessage(ex.getMessage()));
-    }
-
-    @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ErrorMessage> handleAccessDenied(AccessDeniedException ex) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorMessage(ex.getMessage()));
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ErrorMessage> handleBadRequest(IllegalArgumentException ex) {
-        return ResponseEntity.badRequest().body(new ErrorMessage(ex.getMessage()));
     }
 
     @ExceptionHandler(IllegalStateException.class)

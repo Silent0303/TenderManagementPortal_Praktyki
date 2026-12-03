@@ -4,6 +4,7 @@ import {
   DEFAULT_CATEGORY_COLOR,
   getCategoryHighlightStyle,
 } from './keywords/categoryColorPresets';
+import { parseKeywordsString } from './keywords/keywordUtils';
 
 function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -37,7 +38,7 @@ function buildHighlightRules(categories = [], allowedCategoryNames = []) {
   const rules = [];
 
   categories.forEach((cat) => {
-    if (!cat || cat.isExcluded || !cat.keywords) return;
+    if (!cat || !cat.keywords) return;
     if (allowedSet && !allowedSet.has((cat.name || '').trim().toLowerCase())) return;
 
     const highlightStyle = getCategoryHighlightStyle(
@@ -45,35 +46,8 @@ function buildHighlightRules(categories = [], allowedCategoryNames = []) {
       Boolean(cat.lightText)
     );
 
-    const fallbackScore = cat.score ?? 50;
-
-    cat.keywords.split(',').forEach((rawPart) => {
-      let trimmed = rawPart.trim();
-      if (!trimmed) return;
-
-      let isWildcard = false;
-      if (trimmed.toUpperCase().endsWith(':WILDCARD')) {
-        isWildcard = true;
-        trimmed = trimmed.slice(0, -':WILDCARD'.length).trim();
-      }
-
-      let word = trimmed;
-      let weight = fallbackScore;
-      let excluded = false;
-
-      const colonIdx = trimmed.lastIndexOf(':');
-      if (colonIdx > 0) {
-        word = trimmed.substring(0, colonIdx).trim();
-        const suffix = trimmed.substring(colonIdx + 1).trim().toUpperCase();
-        if (suffix === 'EXCLUDED') {
-          excluded = true;
-        } else {
-          const parsed = parseInt(suffix, 10);
-          if (!Number.isNaN(parsed)) weight = parsed;
-        }
-      }
-
-      if (excluded || !word) return;
+    parseKeywordsString(cat.keywords).forEach(({ word, score: weight, isExcluded, isWildcard }) => {
+      if (isExcluded || !word) return;
 
       let patternStr;
       if (isWildcard && word.endsWith('*')) {

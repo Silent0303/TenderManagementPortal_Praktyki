@@ -26,8 +26,7 @@ export default function KeywordCategoriesTable({
   onConfirmDeleteCategory,
   onToggleSort,
   grantSummaries = {},
-  canEdit = true,
-  canDelete = true,
+  canManage = true,
 }) {
   return (
     <div className="bg-white rounded-xl border border-blue-200 overflow-visible shadow-xs">
@@ -67,7 +66,7 @@ export default function KeywordCategoriesTable({
               const isEditingName = editingCatId === cat.id;
               const isAddingWords = addingWordCatId === cat.id;
               const isBulkMenuOpen = openBulkMenuCatId === cat.id;
-              const grantSummary = grantSummaries[cat.id] || grantSummaries[String(cat.id)];
+              const grantSummary = grantSummaries[cat.id];
               const grantCount = grantSummary?.totalCount || 0;
 
               return (
@@ -165,7 +164,7 @@ export default function KeywordCategoriesTable({
                         );
                       })}
 
-                      {canEdit && (
+                      {canManage && (
                         <button
                           type="button"
                           onClick={() => onToggleAddWords(cat.id)}
@@ -205,7 +204,7 @@ export default function KeywordCategoriesTable({
 
                   <td className="p-3.5 text-right whitespace-nowrap align-top">
                     <div className="flex items-center justify-end gap-2">
-                      {canEdit && (
+                      {canManage && (
                         <div className="relative" data-bulk-menu>
                           <button
                             type="button"
@@ -305,23 +304,23 @@ export default function KeywordCategoriesTable({
                         </button>
                       )}
 
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => onStartEditName(cat)}
-                          className="flex items-center gap-1 px-3 py-1.5 bg-white border border-blue-400 hover:bg-blue-50 text-black rounded-lg font-bold text-xs cursor-pointer"
-                        >
-                          <Pencil size={14} /> Nazwa
-                        </button>
-                      )}
-                      {canDelete && (
-                        <button
-                          type="button"
-                          onClick={() => onConfirmDeleteCategory(cat)}
-                          className="flex items-center gap-1 px-3 py-1.5 bg-white border border-blue-300 hover:bg-red-50 text-black rounded-lg font-bold text-xs cursor-pointer"
-                        >
-                          <Trash2 size={14} /> Usuń
-                        </button>
+                      {canManage && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onStartEditName(cat)}
+                            className="flex items-center gap-1 px-3 py-1.5 bg-white border border-blue-400 hover:bg-blue-50 text-black rounded-lg font-bold text-xs cursor-pointer"
+                          >
+                            <Pencil size={14} /> Nazwa
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onConfirmDeleteCategory(cat)}
+                            className="flex items-center gap-1 px-3 py-1.5 bg-white border border-blue-300 hover:bg-red-50 text-black rounded-lg font-bold text-xs cursor-pointer"
+                          >
+                            <Trash2 size={14} /> Usuń
+                          </button>
+                        </>
                       )}
                     </div>
                   </td>

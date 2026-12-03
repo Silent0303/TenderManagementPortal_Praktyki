@@ -22,7 +22,6 @@ api.interceptors.response.use(
       if (!url.includes('/auth/login')) {
         localStorage.removeItem('token');
         localStorage.removeItem('username');
-        localStorage.removeItem('role');
         localStorage.removeItem('activeTab');
         window.dispatchEvent(new Event('authForceLogout'));
       }

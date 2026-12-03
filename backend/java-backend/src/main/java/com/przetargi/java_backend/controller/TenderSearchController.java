@@ -10,7 +10,6 @@ import com.przetargi.java_backend.service.PermissionService;
 import com.przetargi.java_backend.service.TenderExecutionService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -60,18 +59,9 @@ public class TenderSearchController {
                 ? currentUserService.requireByUsername(auth.getName())
                 : currentUserService.requireCurrentUser();
 
-        permissionService.requireUseAndAccess(user, ResourceType.ENDPOINT, request.endpointIds());
         boolean usingQuery = Boolean.TRUE.equals(request.useCategoryQuery())
                 && request.categoryQuery() != null
                 && !request.categoryQuery().isBlank();
-        if (usingQuery) {
-            permissionService.requireAction(user, ResourceType.KEYWORD_CATEGORY, ResourceAction.USE);
-            if (request.keywordCategoryIds() != null && !request.keywordCategoryIds().isEmpty()) {
-                permissionService.requireUseAndAccess(user, ResourceType.KEYWORD_CATEGORY, request.keywordCategoryIds());
-            }
-        } else {
-            permissionService.requireUseAndAccess(user, ResourceType.KEYWORD_CATEGORY, request.keywordCategoryIds());
-        }
 
         String activeQuery = usingQuery ? request.categoryQuery() : null;
         return ResponseEntity.ok(executionService.executeSearch(
@@ -85,13 +75,6 @@ public class TenderSearchController {
                 Boolean.TRUE.equals(request.abortOnEndpointError())
         ));
     }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ErrorMessage> handleIllegalArgument(IllegalArgumentException ex) {
-        return ResponseEntity.badRequest().body(new ErrorMessage(ex.getMessage()));
-    }
-
-    public record ErrorMessage(String message) {}
 
     public record SearchRunRequest(
             List<Long> endpointIds,

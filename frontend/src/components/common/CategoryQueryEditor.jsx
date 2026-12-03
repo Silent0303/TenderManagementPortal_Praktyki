@@ -101,7 +101,7 @@ export default function CategoryQueryEditor({
 
       {/* Pole tekstowe zapytania */}
       <textarea
-        rows={compact ? 2 : 2}
+        rows={2}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder="np. IT;OR OR Budownictwo;AND   albo   (IT;OR OR Chmura;OR) AND Bezpieczeństwo;AND"

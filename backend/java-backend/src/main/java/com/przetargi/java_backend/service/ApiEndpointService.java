@@ -58,19 +58,6 @@ public class ApiEndpointService {
             String httpMethod,
             String payload,
             String linkTemplate,
-            String notes,
-            Boolean isActive
-    ) {
-        return createEndpoint(name, url, httpMethod, payload, linkTemplate, null, notes, isActive);
-    }
-
-    @Transactional
-    public ApiEndpointDto createEndpoint(
-            String name,
-            String url,
-            String httpMethod,
-            String payload,
-            String linkTemplate,
             String detailUrlTemplate,
             String notes,
             Boolean isActive
@@ -96,20 +83,6 @@ public class ApiEndpointService {
         endpoint.setIsActive(isActive != null ? isActive : true);
 
         return ApiEndpointDto.fromEntity(repository.save(endpoint));
-    }
-
-    @Transactional
-    public ApiEndpointDto updateEndpoint(
-            Long id,
-            String name,
-            String url,
-            String httpMethod,
-            String payload,
-            String linkTemplate,
-            String notes,
-            Boolean isActive
-    ) {
-        return updateEndpoint(id, name, url, httpMethod, payload, linkTemplate, null, notes, isActive);
     }
 
     @Transactional

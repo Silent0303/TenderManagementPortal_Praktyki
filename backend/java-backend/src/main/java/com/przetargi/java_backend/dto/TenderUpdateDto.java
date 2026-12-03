@@ -16,10 +16,6 @@ public record TenderUpdateDto(
         Boolean isRead,
         OffsetDateTime detectedAt
 ) {
-    public static TenderUpdateDto fromEntity(TenderUpdate u) {
-        return fromEntity(u, Boolean.TRUE.equals(u.getIsRead()));
-    }
-
     public static TenderUpdateDto fromEntity(TenderUpdate u, boolean isRead) {
         return new TenderUpdateDto(
                 u.getId(),

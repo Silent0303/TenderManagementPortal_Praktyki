@@ -357,19 +357,6 @@ public class AutomationService {
     }
 
     private Long requireUserId(String username) {
-        String effectiveUsername = username;
-        if (effectiveUsername == null || effectiveUsername.isBlank()) {
-            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
-                effectiveUsername = auth.getName();
-            }
-        }
-        if (effectiveUsername == null || effectiveUsername.isBlank()) {
-            throw new AccessDeniedException("Brak uwierzytelnionego użytkownika.");
-        }
-        String lookup = effectiveUsername;
-        return userRepository.findByUsername(lookup)
-                .map(User::getId)
-                .orElseThrow(() -> new AccessDeniedException("Nie znaleziono użytkownika: " + lookup));
+        return requireUser(username).getId();
     }
 }

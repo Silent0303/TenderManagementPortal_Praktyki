@@ -9,7 +9,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -74,17 +73,6 @@ public class AdminUserController {
         String currentUsername = authentication != null ? authentication.getName() : null;
         userService.deleteUser(id, currentUsername);
         return ResponseEntity.noContent().build();
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ErrorResponse> handleBadRequest(IllegalArgumentException ex) {
-        return ResponseEntity.badRequest().body(new ErrorResponse(ex.getMessage()));
-    }
-
-    public static class ErrorResponse {
-        private final String message;
-        public ErrorResponse(String message) { this.message = message; }
-        public String getMessage() { return message; }
     }
 
     public static class CreateUserDto {

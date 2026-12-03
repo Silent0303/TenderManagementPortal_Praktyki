@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { X, ArrowLeftRight, Plus, Minus } from 'lucide-react';
+import { formatDateTimePl } from './tenders/tenderUtils';
 
 function parseStructuredLines(desc) {
   const fields = new Map();
@@ -34,16 +35,7 @@ function parseStructuredLines(desc) {
 }
 
 function formatDateTime(iso) {
-  if (!iso) return 'Brak';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return String(iso);
-  return d.toLocaleString('pl-PL', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTimePl(iso, 'Brak');
 }
 
 export default function VersionDiffModal({ oldVersion, newVersion, onClose }) {

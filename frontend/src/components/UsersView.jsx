@@ -194,7 +194,6 @@ export default function UsersView() {
     setUserError('');
     setEditingUserId(u.id);
     setEditUserForm({
-      username: u.username,
       email: u.email,
       appRoleId: u.appRoleId != null ? String(u.appRoleId) : resolveDefaultUserRoleId(roles),
       aiDailyAnalysisLimit: u.aiDailyAnalysisLimit ?? '',
@@ -240,14 +239,11 @@ export default function UsersView() {
     <div className="space-y-10 text-black">
       {confirmDialog && (
         <ConfirmModal
-          isOpen={true}
           open={true}
           title={confirmDialog.title}
           message={confirmDialog.message}
-          description={confirmDialog.message}
           onConfirm={confirmDialog.onConfirm}
           onCancel={closeConfirm}
-          onClose={closeConfirm}
         />
       )}
 

@@ -35,8 +35,8 @@ public class TenderSourceFetchService {
     private final TenderDateService dateService;
     private final HttpClient httpClient;
 
-    @Value("${SCRAPER_SERVICE_URL:http://ingestion-worker:8000}")
-    private String scraperServiceUrl;
+    @Value("${app.worker.url:${SCRAPER_SERVICE_URL:http://ingestion-worker:8000}}")
+    private String workerBaseUrl;
 
     public TenderSourceFetchService(TenderDateService dateService) {
         this.dateService = dateService;
@@ -168,10 +168,8 @@ public class TenderSourceFetchService {
 
         Matcher matcher = LINK_PLACEHOLDER_PATTERN.matcher(withDates);
         StringBuilder sb = new StringBuilder();
-        boolean foundAny = false;
 
         while (matcher.find()) {
-            foundAny = true;
             String fieldName = matcher.group(1).trim();
             String resolvedVal = resolveDetailPlaceholder(fieldName, tender, descFields);
             if (resolvedVal == null || resolvedVal.isBlank()) {
@@ -184,9 +182,6 @@ public class TenderSourceFetchService {
         matcher.appendTail(sb);
 
         String finalUrl = sb.toString().trim();
-        if (!foundAny && !isUrl(finalUrl)) {
-            return null;
-        }
         if (!isUrl(finalUrl)) {
             return null;
         }
@@ -286,8 +281,9 @@ public class TenderSourceFetchService {
         String selector = ep.getPayload() != null ? ep.getPayload().trim() : "";
         String reqJson = "{\"url\":\"" + escapeJson(resolvedUrl) + "\",\"selector\":\"" + escapeJson(selector) + "\"}";
 
+        String baseUrl = workerBaseUrl.replaceAll("/+$", "");
         HttpRequest req = HttpRequest.newBuilder()
-                .uri(URI.create(scraperServiceUrl + "/scrape"))
+                .uri(URI.create(baseUrl + "/scrape"))
                 .timeout(Duration.ofSeconds(25))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(reqJson))

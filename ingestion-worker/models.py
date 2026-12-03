@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Literal, Optional
+from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -12,7 +12,6 @@ class TenderExcelItem(BaseModel):
     title: str
     score: int
     scoreBreakdown: Optional[str] = None
-    status: Optional[str] = None
     publicationDate: Optional[str] = None
     runInfo: Optional[str] = None
     description: Optional[str] = None
@@ -105,5 +104,3 @@ class AiAnalyzeResponse(BaseModel):
     endpoint_findings: List[AiEndpointFinding] = Field(default_factory=list)
     endpoint_stats: List[AiEndpointStat] = Field(default_factory=list)
     usage: Optional[AiUsageInfo] = None
-    raw_fallback: bool = False
-    meta: Dict[str, Any] = Field(default_factory=dict)

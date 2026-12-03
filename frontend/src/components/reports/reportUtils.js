@@ -1,11 +1,3 @@
-export function parseEmailTags(raw) {
-  if (!raw) return [];
-  return raw
-    .split(/[,;]/)
-    .map((e) => e.trim())
-    .filter(Boolean);
-}
-
 export function downloadBase64Excel(base64Data, filename = 'raport_przetargi.xlsx') {
   if (!base64Data) return;
   const byteCharacters = atob(base64Data);

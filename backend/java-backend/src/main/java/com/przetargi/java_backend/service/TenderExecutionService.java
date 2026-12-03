@@ -47,7 +47,6 @@ public class TenderExecutionService {
     private final KeywordMatchingService keywordMatchingService;
     private final CategoryQueryService categoryQueryService;
     private final ObservedTenderUpdateService observedUpdateService;
-    private final ReportExportService reportExportService;
     private final ReportEmailService reportEmailService;
     private final AutomationNotificationService notificationService;
     private final CurrentUserService currentUserService;
@@ -67,7 +66,6 @@ public class TenderExecutionService {
             KeywordMatchingService keywordMatchingService,
             CategoryQueryService categoryQueryService,
             ObservedTenderUpdateService observedUpdateService,
-            ReportExportService reportExportService,
             ReportEmailService reportEmailService,
             AutomationNotificationService notificationService,
             CurrentUserService currentUserService,
@@ -85,7 +83,6 @@ public class TenderExecutionService {
         this.keywordMatchingService = keywordMatchingService;
         this.categoryQueryService = categoryQueryService;
         this.observedUpdateService = observedUpdateService;
-        this.reportExportService = reportExportService;
         this.reportEmailService = reportEmailService;
         this.notificationService = notificationService;
         this.currentUserService = currentUserService;
@@ -105,19 +102,14 @@ public class TenderExecutionService {
             KeywordMatchingService keywordMatchingService,
             CategoryQueryService categoryQueryService,
             ObservedTenderUpdateService observedUpdateService,
-            ReportExportService reportExportService,
             ReportEmailService reportEmailService,
             AutomationNotificationService notificationService,
             CurrentUserService currentUserService
     ) {
         this(endpointRepository, keywordCategoryRepository, tenderRepository, userTenderRepository,
                 fetchRunRepository, profileRepository, dateService, sourceFetchService, keywordMatchingService,
-                categoryQueryService, observedUpdateService, reportExportService, reportEmailService,
+                categoryQueryService, observedUpdateService, reportEmailService,
                 notificationService, currentUserService, null, null);
-    }
-
-    public ExecutionSummary executeProfileNow(Long profileId) {
-        return executeProfileNow(profileId, true);
     }
 
     public ExecutionSummary executeProfileNow(Long profileId, boolean createNotification) {
@@ -248,31 +240,6 @@ public class TenderExecutionService {
             }
             throw e;
         }
-    }
-
-    public ExecutionSummary executeSearch(List<Long> endpointIds, List<Long> categoryIds, String matchMode, String sourceType) {
-        return executeSearch(endpointIds, categoryIds, matchMode, null, null, sourceType, null);
-    }
-
-    public ExecutionSummary executeSearch(
-            List<Long> endpointIds,
-            List<Long> categoryIds,
-            String matchMode,
-            Map<Long, String> categoryMatchModes,
-            String sourceType
-    ) {
-        return executeSearch(endpointIds, categoryIds, matchMode, categoryMatchModes, null, sourceType, null);
-    }
-
-    public ExecutionSummary executeSearch(
-            List<Long> endpointIds,
-            List<Long> categoryIds,
-            String matchMode,
-            Map<Long, String> categoryMatchModes,
-            String categoryQuery,
-            String sourceType
-    ) {
-        return executeSearch(endpointIds, categoryIds, matchMode, categoryMatchModes, categoryQuery, sourceType, null);
     }
 
     public ExecutionSummary executeSearch(
@@ -584,52 +551,6 @@ public class TenderExecutionService {
         );
     }
 
-    // --- Delegacje fasadowe do wyspecjalizowanych serwisów ---
-
-    public ObservedCheckSummary checkUpdatesForObservedTenders() {
-        return observedUpdateService.checkUpdatesForObservedTenders();
-    }
-
-    public ObservedCheckSummary checkUpdatesForObservedTenders(boolean includeExpired) {
-        return observedUpdateService.checkUpdatesForObservedTenders(includeExpired);
-    }
-
-    public FetchRun createReportFromObserved(List<Long> tenderIds, List<Long> updateIds, String reportName) {
-        return reportExportService.createReportFromObserved(tenderIds, updateIds, reportName);
-    }
-
-    public ExcelExportResult generateExcelForRuns(List<Long> runIds) throws Exception {
-        return reportExportService.generateExcelForRuns(runIds);
-    }
-
-    public EmailDispatchResult sendRunsToEmails(List<Long> runIds, List<String> emails, String subject) throws Exception {
-        return reportEmailService.sendRunsToEmails(runIds, emails, subject, null);
-    }
-
-    public EmailDispatchResult sendRunsToEmails(List<Long> runIds, List<String> emails, String subject, Long smtpAccountId) throws Exception {
-        return reportEmailService.sendRunsToEmails(runIds, emails, subject, smtpAccountId);
-    }
-
-    public List<String> parseEmails(String raw) {
-        return reportEmailService.parseEmails(raw);
-    }
-
-    public String testScraperConnection(ApiEndpoint ep) throws Exception {
-        return sourceFetchService.testScraperConnection(ep);
-    }
-
-    public String resolveDynamicTokens(String raw) {
-        return dateService.resolveDynamicTokens(raw);
-    }
-
-    public OffsetDateTime extractDeadlineFromDescription(String desc) {
-        return dateService.extractDeadlineFromDescription(desc);
-    }
-
-    public OffsetDateTime parseFlexibleDateTime(String raw) {
-        return dateService.parseFlexibleDateTime(raw);
-    }
-
     public record SourceLog(String sourceName, boolean success, int savedCount, String message) {}
     public record ExecutionSummary(
             Long fetchRunId,
@@ -641,32 +562,14 @@ public class TenderExecutionService {
             int zeroScoreSkippedCount,
             List<SourceLog> logs,
             boolean aborted
-    ) {
-        public ExecutionSummary(
-                Long fetchRunId,
-                int totalFetched,
-                int savedCount,
-                int newSavedCount,
-                int existingUpdatedCount,
-                int excludedCount,
-                int zeroScoreSkippedCount,
-                List<SourceLog> logs
-        ) {
-            this(fetchRunId, totalFetched, savedCount, newSavedCount, existingUpdatedCount,
-                    excludedCount, zeroScoreSkippedCount, logs, false);
-        }
-    }
+    ) {}
     public record ObservedCheckSummary(
             int checkedEndpoints,
             int observedTendersCount,
             int updatesFound,
             int skippedExpiredCount,
             List<SourceLog> logs
-    ) {
-        public ObservedCheckSummary(int checkedEndpoints, int observedTendersCount, int updatesFound, List<SourceLog> logs) {
-            this(checkedEndpoints, observedTendersCount, updatesFound, 0, logs);
-        }
-    }
+    ) {}
     public record ExcelExportResult(String filename, String base64, int count) {}
     public record EmailDispatchResult(boolean sent, String message, String base64, String filename) {}
 }

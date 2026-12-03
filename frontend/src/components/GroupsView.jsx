@@ -258,14 +258,11 @@ export default function GroupsView() {
     <div className="space-y-5 text-black">
       {confirmDialog && (
         <ConfirmModal
-          isOpen={true}
           open={true}
           title={confirmDialog.title}
           message={confirmDialog.message}
-          description={confirmDialog.message}
           onConfirm={confirmDialog.onConfirm}
           onCancel={closeConfirm}
-          onClose={closeConfirm}
         />
       )}
 

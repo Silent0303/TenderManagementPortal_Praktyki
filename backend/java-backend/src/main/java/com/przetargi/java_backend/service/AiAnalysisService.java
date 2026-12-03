@@ -23,7 +23,6 @@ import com.przetargi.java_backend.repository.FetchRunRepository;
 import com.przetargi.java_backend.repository.TenderRepository;
 import com.przetargi.java_backend.repository.TenderUpdateRepository;
 import com.przetargi.java_backend.repository.UserTenderRepository;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -81,7 +80,6 @@ public class AiAnalysisService {
     @Value("${app.internal-api-key}")
     private String internalApiKey;
 
-    @Autowired
     public AiAnalysisService(
             AiAnalysisRepository analysisRepository,
             FetchRunRepository fetchRunRepository,
@@ -107,21 +105,6 @@ public class AiAnalysisService {
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
                 .build();
-    }
-
-    public AiAnalysisService(
-            AiAnalysisRepository analysisRepository,
-            FetchRunRepository fetchRunRepository,
-            AiConfigRepository aiConfigRepository,
-            TenderRepository tenderRepository,
-            UserTenderRepository userTenderRepository,
-            TenderUpdateRepository tenderUpdateRepository,
-            CurrentUserService currentUserService,
-            TenderDateService dateService,
-            ObjectMapper objectMapper
-    ) {
-        this(analysisRepository, fetchRunRepository, aiConfigRepository, tenderRepository,
-                userTenderRepository, tenderUpdateRepository, currentUserService, dateService, objectMapper, null);
     }
 
     @Transactional(readOnly = true)
@@ -186,9 +169,8 @@ public class AiAnalysisService {
         }
 
         List<AiConfig> allConfigs = aiConfigRepository.findAllByOrderByIdAsc();
-        List<AiConfig> visibleConfigs = permissionService != null
-                ? permissionService.filterAccessible(user, ResourceType.AI_CONFIG, allConfigs, AiConfig::getId)
-                : allConfigs;
+        List<AiConfig> visibleConfigs = permissionService.filterAccessible(
+                user, ResourceType.AI_CONFIG, allConfigs, AiConfig::getId);
 
         List<AiUsageStatusDto.ConfigLimitItem> configLimits = visibleConfigs.stream()
                 .map(cfg -> new AiUsageStatusDto.ConfigLimitItem(
@@ -304,10 +286,8 @@ public class AiAnalysisService {
         }
 
         FetchRun run = requireAccessibleRun(req.fetchRunId(), userId);
-        if (permissionService != null) {
-            permissionService.requireAction(currentUser, ResourceType.AI_CONFIG, ResourceAction.USE);
-            permissionService.requireResourceAccess(currentUser, ResourceType.AI_CONFIG, req.aiConfigId());
-        }
+        permissionService.requireAction(currentUser, ResourceType.AI_CONFIG, ResourceAction.USE);
+        permissionService.requireResourceAccess(currentUser, ResourceType.AI_CONFIG, req.aiConfigId());
         AiConfig aiConfig = aiConfigRepository.findById(req.aiConfigId())
                 .orElseThrow(() -> new IllegalArgumentException("Nie znaleziono konfiguracji AI o ID: " + req.aiConfigId()));
         if (!aiConfig.isActive()) {

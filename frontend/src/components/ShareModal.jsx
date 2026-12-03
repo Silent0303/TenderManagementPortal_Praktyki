@@ -11,7 +11,6 @@ export default function ShareModal(props) {
 function ShareModalInner({
   mode, // 'TENDERS' | 'REPORTS'
   itemIds,
-  itemLabel,
   onClose,
   onShared,
 }) {
@@ -128,10 +127,9 @@ function ShareModalInner({
                   : `Prześlij przetargi (${count})`}
               </h3>
               <p className="text-xs text-blue-100 font-semibold truncate">
-                {itemLabel ||
-                  (isReports
-                    ? 'Wybrane raporty pojawią się u odbiorcy w zakładce Raporty z powiadomieniem'
-                    : 'Wybrane przetargi pojawią się u odbiorcy w zakładce Przesłane z powiadomieniem')}
+                {isReports
+                  ? 'Wybrane raporty pojawią się u odbiorcy w zakładce Raporty z powiadomieniem'
+                  : 'Wybrane przetargi pojawią się u odbiorcy w zakładce Przesłane z powiadomieniem'}
               </p>
             </div>
           </div>

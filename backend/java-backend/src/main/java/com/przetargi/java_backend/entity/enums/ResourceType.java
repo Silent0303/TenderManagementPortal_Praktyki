@@ -3,20 +3,10 @@ package com.przetargi.java_backend.entity.enums;
 import java.util.Locale;
 
 public enum ResourceType {
-    ENDPOINT("ENDPOINTS"),
-    KEYWORD_CATEGORY("KEYWORDS"),
-    SMTP_ACCOUNT("SMTP"),
-    AI_CONFIG("AI_CONFIGS");
-
-    private final String permissionKey;
-
-    ResourceType(String permissionKey) {
-        this.permissionKey = permissionKey;
-    }
-
-    public String permissionKey() {
-        return permissionKey;
-    }
+    ENDPOINT,
+    KEYWORD_CATEGORY,
+    SMTP_ACCOUNT,
+    AI_CONFIG;
 
     public static ResourceType fromAny(String raw) {
         if (raw == null || raw.isBlank()) {

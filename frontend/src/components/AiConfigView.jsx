@@ -79,9 +79,6 @@ function buildConfigUsageMap(usageStatus) {
 export default function AiConfigView() {
   const { isAdmin, hasAction } = useUserPermissions();
   const canManage = hasAction(RESOURCE_TYPES.AI, 'manage');
-  const canCreate = canManage;
-  const canEdit = canManage;
-  const canDelete = canManage;
 
   const [configs, setConfigs] = useState([]);
   const [usageByConfigId, setUsageByConfigId] = useState({});
@@ -321,14 +318,11 @@ export default function AiConfigView() {
     <div className="space-y-6 text-black">
       {confirmDialog && (
         <ConfirmModal
-          isOpen={true}
           open={true}
           title={confirmDialog.title}
           message={confirmDialog.message}
-          description={confirmDialog.message}
           onConfirm={confirmDialog.onConfirm}
           onCancel={closeConfirm}
-          onClose={closeConfirm}
         />
       )}
 
@@ -465,7 +459,7 @@ export default function AiConfigView() {
         </div>
       )}
 
-      {(canCreate || (canEdit && editingId !== null)) && (
+      {canManage && (
       <form
         onSubmit={handleSubmit}
         className="bg-white p-5 rounded-xl border border-blue-200 space-y-4 shadow-xs"
@@ -735,7 +729,7 @@ export default function AiConfigView() {
                 </tr>
               ) : (
                 sortedConfigs.map((cfg) => {
-                  const grantSummary = grantSummaries[cfg.id] || grantSummaries[String(cfg.id)];
+                  const grantSummary = grantSummaries[cfg.id];
                   const grantCount = grantSummary?.totalCount || 0;
                   const configUsage = usageByConfigId[cfg.id];
                   const usedTokens = Number(configUsage?.monthlyTokensUsed ?? 0);
@@ -824,7 +818,7 @@ export default function AiConfigView() {
                             {grantCount > 0 ? `Dostęp (${grantCount})` : 'Dostęp'}
                           </button>
                         )}
-                        {canEdit && (
+                        {canManage && (
                           <button
                             type="button"
                             onClick={() => handleEdit(cfg)}
@@ -846,7 +840,7 @@ export default function AiConfigView() {
                           )}
                           {testingId === cfg.id ? 'Pobieranie...' : 'Testuj / Modele'}
                         </button>
-                        {canDelete && (
+                        {canManage && (
                           <button
                             type="button"
                             onClick={() => handleConfirmDelete(cfg)}

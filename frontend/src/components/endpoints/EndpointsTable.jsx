@@ -38,9 +38,7 @@ export default function EndpointsTable({
   onOpenAccess,
   onConfirmDelete,
   grantSummaries = {},
-  canEdit = true,
-  canDelete = true,
-  canTest = true,
+  canManage = true,
 }) {
   const editPostJsonStatus =
     editForm.httpMethod === 'POST' ? validateJsonString(editForm.payload) : { valid: true };
@@ -98,7 +96,7 @@ export default function EndpointsTable({
                 const isEditing = editingId === ep.id;
                 const testState = testStatuses[ep.id];
                 const hasNote = Boolean(ep.notes && ep.notes.trim().length > 0);
-                const grantSummary = grantSummaries[ep.id] || grantSummaries[String(ep.id)];
+                const grantSummary = grantSummaries[ep.id];
                 const grantCount = grantSummary?.totalCount || 0;
                 const epSelectorTags =
                   ep.httpMethod === 'SCRAPER' ? parseSelectorTags(ep.payload) : [];
@@ -292,10 +290,10 @@ export default function EndpointsTable({
                     <td className="p-3.5 whitespace-nowrap align-top">
                       <button
                         type="button"
-                        disabled={!canEdit}
-                        onClick={() => canEdit && onToggleActive(ep)}
+                        disabled={!canManage}
+                        onClick={() => canManage && onToggleActive(ep)}
                         className={`w-28 py-1.5 text-center rounded-lg text-xs font-extrabold border-2 shadow-xs transition ${
-                          canEdit ? 'transform active:scale-95 cursor-pointer' : 'opacity-75 cursor-not-allowed'
+                          canManage ? 'transform active:scale-95 cursor-pointer' : 'opacity-75 cursor-not-allowed'
                         } ${
                           ep.isActive
                             ? 'bg-green-400 hover:bg-green-500 border-green-800 text-black'
@@ -308,35 +306,33 @@ export default function EndpointsTable({
 
                     <td className="p-3.5 align-top whitespace-nowrap">
                       <div className="grid grid-cols-2 gap-1.5 w-44 mx-auto">
-                        {canTest && (
-                          <button
-                            type="button"
-                            onClick={() => onTestConnection(ep)}
-                            disabled={testingId === ep.id}
-                            title="Przetestuj połączenie i zobacz szczegóły odpowiedzi"
-                            className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 border-2 text-black rounded-lg font-bold text-xs cursor-pointer transition ${
-                              testState === 'OK'
-                                ? 'bg-green-300 border-green-700'
-                                : testState === 'ERR'
-                                ? 'bg-red-300 border-red-700'
-                                : 'bg-amber-100 hover:bg-amber-200 border-amber-500'
-                            }`}
-                          >
-                            <Lightbulb
-                              size={13}
-                              className={testingId === ep.id ? 'animate-pulse' : ''}
-                            />
-                            {testingId === ep.id
-                              ? 'Test...'
-                              : testState === 'OK'
-                              ? 'OK'
+                        <button
+                          type="button"
+                          onClick={() => onTestConnection(ep)}
+                          disabled={testingId === ep.id}
+                          title="Przetestuj połączenie i zobacz szczegóły odpowiedzi"
+                          className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 border-2 text-black rounded-lg font-bold text-xs cursor-pointer transition ${
+                            testState === 'OK'
+                              ? 'bg-green-300 border-green-700'
                               : testState === 'ERR'
-                              ? 'Błąd'
-                              : 'Testuj'}
-                          </button>
-                        )}
+                              ? 'bg-red-300 border-red-700'
+                              : 'bg-amber-100 hover:bg-amber-200 border-amber-500'
+                          }`}
+                        >
+                          <Lightbulb
+                            size={13}
+                            className={testingId === ep.id ? 'animate-pulse' : ''}
+                          />
+                          {testingId === ep.id
+                            ? 'Test...'
+                            : testState === 'OK'
+                            ? 'OK'
+                            : testState === 'ERR'
+                            ? 'Błąd'
+                            : 'Testuj'}
+                        </button>
 
-                        {canEdit && (
+                        {canManage && (
                           <button
                             type="button"
                             onClick={() => onOpenNote(ep)}
@@ -378,8 +374,8 @@ export default function EndpointsTable({
                             </button>
                           </>
                         ) : (
-                          <>
-                            {canEdit && (
+                          canManage && (
+                            <>
                               <button
                                 type="button"
                                 onClick={() => onStartEdit(ep)}
@@ -387,8 +383,6 @@ export default function EndpointsTable({
                               >
                                 <Pencil size={13} /> Edytuj
                               </button>
-                            )}
-                            {canDelete && (
                               <button
                                 type="button"
                                 onClick={() => onConfirmDelete(ep)}
@@ -396,8 +390,8 @@ export default function EndpointsTable({
                               >
                                 <Trash2 size={13} /> Usuń
                               </button>
-                            )}
-                          </>
+                            </>
+                          )
                         )}
 
                         {onOpenAccess && (

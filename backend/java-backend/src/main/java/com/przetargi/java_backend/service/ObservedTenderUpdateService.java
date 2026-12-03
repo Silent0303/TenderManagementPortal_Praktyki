@@ -70,10 +70,6 @@ public class ObservedTenderUpdateService {
     /**
      * Sprawdza aktualizacje wyłącznie dla przetargów obserwowanych przez wskazanego użytkownika.
      */
-    public TenderExecutionService.ObservedCheckSummary checkUpdatesForUser(Long userId) {
-        return checkUpdatesForUser(userId, false);
-    }
-
     public TenderExecutionService.ObservedCheckSummary checkUpdatesForUser(Long userId, boolean includeExpired) {
         if (userId == null) {
             return new TenderExecutionService.ObservedCheckSummary(0, 0, 0, 0, List.of());

@@ -111,7 +111,6 @@ class WorkspaceIsolationServiceTest {
                 keywordMatchingService,
                 categoryQueryService,
                 observedUpdateService,
-                reportExportService,
                 reportEmailService,
                 notificationService,
                 currentUserService

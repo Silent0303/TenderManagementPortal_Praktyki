@@ -1,36 +1,20 @@
+import {
+  getTenderLink,
+  getTenderScoreDisplay,
+  getTenderSource,
+} from '../tenders/tenderUtils';
+
 export function getSourceFromDescription(desc) {
-  if (!desc) return 'Nieznane źródło';
-  const line = desc
-    .split('\n')
-    .find((l) => l.trim().toLowerCase().startsWith('źródło'));
-  if (!line) return 'Nieznane źródło';
-  const idx = line.indexOf(':');
-  return idx > 0 ? line.substring(idx + 1).trim() : line.trim();
+  const src = getTenderSource({ description: desc });
+  return src === 'Nieznane' ? 'Nieznane źródło' : src;
 }
 
 export function getLinkFromDescription(desc) {
-  if (!desc) return null;
-  const linkLine = desc
-    .split('\n')
-    .find((l) => l.trim().toLowerCase().startsWith('link:'));
-  if (linkLine) {
-    const url = linkLine.substring(linkLine.indexOf(':') + 1).trim();
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      return url;
-    }
-  }
-  const match = desc.match(/https?:\/\/[^\s]+/);
-  return match ? match[0] : null;
+  return getTenderLink({ description: desc });
 }
 
 export function getScoreBreakdown(tender) {
-  if (tender?.description) {
-    const line = tender.description
-      .split('\n')
-      .find((l) => l.startsWith('Punktacja kategorii:'));
-    if (line) return line.replace('Punktacja kategorii:', '').trim();
-  }
-  return `${tender?.score ?? 0} pkt`;
+  return getTenderScoreDisplay(tender);
 }
 
 export function getCleanDescription(desc) {

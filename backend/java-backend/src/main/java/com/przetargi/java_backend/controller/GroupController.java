@@ -61,11 +61,4 @@ public class GroupController {
     public GroupDto removeMember(@PathVariable Long id, @PathVariable Long userId) {
         return groupService.removeMember(id, userId);
     }
-
-    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
-    public ResponseEntity<ErrorMessage> handleError(RuntimeException ex) {
-        return ResponseEntity.badRequest().body(new ErrorMessage(ex.getMessage()));
-    }
-
-    public record ErrorMessage(String message) {}
 }

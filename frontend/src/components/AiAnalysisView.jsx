@@ -595,14 +595,11 @@ export default function AiAnalysisView() {
     <div className="space-y-6 text-black">
       {confirmDialog && (
         <ConfirmModal
-          isOpen={true}
           open={true}
           title={confirmDialog.title}
           message={confirmDialog.message}
-          description={confirmDialog.message}
           onConfirm={confirmDialog.onConfirm}
           onCancel={closeConfirm}
-          onClose={closeConfirm}
         />
       )}
 
@@ -1167,7 +1164,6 @@ export default function AiAnalysisView() {
                   <div className="space-y-2.5">
                     {activeAnalysis.recommendations.map((rec) => {
                       const isObserved = rec.currentStatus === 'INTERESTED';
-                      const isDiscarded = rec.currentStatus === 'DISCARDED';
                       const checked = selectedRecIds.includes(rec.tenderId);
                       const confBadge = getConfidenceBadge(rec.confidence);
 
@@ -1226,10 +1222,6 @@ export default function AiAnalysisView() {
                                 ) : isObserved ? (
                                   <span className="px-2 py-0.5 rounded-full bg-green-200 border border-green-700 text-[10px] font-extrabold text-black">
                                     Już obserwowane
-                                  </span>
-                                ) : isDiscarded ? (
-                                  <span className="px-2 py-0.5 rounded-full bg-red-200 border border-red-700 text-[10px] font-extrabold text-black">
-                                    Odrzucone
                                   </span>
                                 ) : null}
                               </div>

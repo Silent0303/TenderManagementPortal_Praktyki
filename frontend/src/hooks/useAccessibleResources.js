@@ -23,8 +23,6 @@ export function useUserPermissions() {
     const state = getMyPermissionsState();
     const isAdmin = Boolean(state?.isAdmin);
     return {
-      state,
-      loaded: state !== null,
       isAdmin,
       appRoleName: state?.appRoleName || (isAdmin ? 'Administrator' : 'Użytkownik'),
       hasAction: (resourceType, action) => hasResourceAction(resourceType, action),

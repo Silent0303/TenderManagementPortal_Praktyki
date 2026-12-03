@@ -48,8 +48,7 @@ export default function App() {
   const [auth, setAuth] = useState(() => {
     const token = localStorage.getItem('token');
     const username = localStorage.getItem('username');
-    const role = localStorage.getItem('role');
-    return token ? { token, username, role } : null;
+    return token ? { token, username } : null;
   });
 
   const [checkingSession, setCheckingSession] = useState(() =>
@@ -76,7 +75,6 @@ export default function App() {
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('username');
-    localStorage.removeItem('role');
     localStorage.removeItem('activeTab');
     clearPermissionsStore();
     setActiveTab('search');
@@ -154,13 +152,11 @@ export default function App() {
     const handleReportsUpdated = () => fetchReportsBadge();
 
     window.addEventListener('authForceLogout', handleForceLogout);
-    window.addEventListener('authInvalid', handleForceLogout);
     window.addEventListener('observedUpdated', handleObservedUpdated);
     window.addEventListener('sharedUpdated', handleSharedUpdated);
     window.addEventListener('reportsUpdated', handleReportsUpdated);
     return () => {
       window.removeEventListener('authForceLogout', handleForceLogout);
-      window.removeEventListener('authInvalid', handleForceLogout);
       window.removeEventListener('observedUpdated', handleObservedUpdated);
       window.removeEventListener('sharedUpdated', handleSharedUpdated);
       window.removeEventListener('reportsUpdated', handleReportsUpdated);

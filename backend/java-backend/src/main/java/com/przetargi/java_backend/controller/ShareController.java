@@ -76,11 +76,4 @@ public class ShareController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED).body(shareService.shareReports(auth.getName(), request));
     }
-
-    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
-    public ResponseEntity<ErrorMessage> handleError(RuntimeException ex) {
-        return ResponseEntity.badRequest().body(new ErrorMessage(ex.getMessage()));
-    }
-
-    public record ErrorMessage(String message) {}
 }

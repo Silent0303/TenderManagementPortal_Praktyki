@@ -10,7 +10,6 @@ import com.przetargi.java_backend.service.PermissionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -132,12 +131,6 @@ public class AdminApiEndpointController {
         return result.success()
                 ? ResponseEntity.ok(result)
                 : ResponseEntity.badRequest().body(result);
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ApiEndpointService.TestConnectionResult> handleBadRequest(IllegalArgumentException ex) {
-        return ResponseEntity.badRequest()
-                .body(new ApiEndpointService.TestConnectionResult(false, 400, null, ex.getMessage()));
     }
 
     public record EndpointRequest(

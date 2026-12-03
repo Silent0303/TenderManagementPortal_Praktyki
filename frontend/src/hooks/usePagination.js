@@ -12,11 +12,9 @@ export function usePagination(items, pageSize = 10) {
   );
 
   return {
-    page,
     setPage,
     totalPages,
     currentPage,
     paginatedItems,
-    pageSize,
   };
 }

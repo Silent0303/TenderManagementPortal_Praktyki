@@ -17,6 +17,7 @@ import CategoryQueryEditor from './common/CategoryQueryEditor';
 import { parseCategoryQuery } from './common/categoryQueryUtils';
 import { RESOURCE_TYPES, filterAccessibleResources } from '../rolesStore';
 import { useAccessibleResources } from '../hooks/useAccessibleResources';
+import { getKeywordCategories } from '../services/keywordsApi';
 
 export default function SearchView() {
   const [allEndpoints, setAllEndpoints] = useState([]);
@@ -49,11 +50,11 @@ export default function SearchView() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api.get('/search/sources'), api.get('/keywords')])
-      .then(([epRes, kwRes]) => {
+    Promise.all([api.get('/search/sources'), getKeywordCategories()])
+      .then(([epRes, kwData]) => {
         if (cancelled) return;
         const epList = epRes.data || [];
-        const kwList = kwRes.data || [];
+        const kwList = kwData || [];
 
         setAllEndpoints(epList);
         setAllCategories(kwList);

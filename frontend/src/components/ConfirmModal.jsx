@@ -1,4 +1,4 @@
-import { ArrowUpDown, ArrowUp, ArrowDown, Trash2, X } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
 
 export default function ConfirmModal({
   open,
@@ -55,72 +55,6 @@ export default function ConfirmModal({
           </button>
         </div>
       </div>
-    </div>
-  );
-}
-
-export function SortableTh({ label, sortKey, sortConfig, onSort, className = '' }) {
-  const isActive = sortConfig?.key === sortKey;
-  const direction = isActive ? sortConfig.direction : null;
-
-  return (
-    <th
-      onClick={() => onSort(sortKey)}
-      className={`p-3.5 font-bold select-none cursor-pointer hover:bg-blue-700 transition ${className}`}
-      title="Kliknij, aby posortować kolumnę"
-    >
-      <div
-        className={`inline-flex items-center gap-1.5 ${
-          className.includes('text-right')
-            ? 'justify-end w-full'
-            : className.includes('text-center')
-            ? 'justify-center w-full'
-            : ''
-        }`}
-      >
-        <span>{label}</span>
-        {!isActive && <ArrowUpDown size={14} className="opacity-60 shrink-0" />}
-        {isActive && direction === 'asc' && <ArrowUp size={14} className="shrink-0" />}
-        {isActive && direction === 'desc' && <ArrowDown size={14} className="shrink-0" />}
-      </div>
-    </th>
-  );
-}
-
-export function EmailTagsPreview({ rawEmails, onChange }) {
-  const list = (rawEmails || '')
-    .split(/[,;]/)
-    .map((e) => e.trim())
-    .filter(Boolean);
-
-  if (list.length === 0) return null;
-
-  const handleRemove = (indexToRemove) => {
-    if (!onChange) return;
-    const updated = list.filter((_, idx) => idx !== indexToRemove).join(', ');
-    onChange(updated);
-  };
-
-  return (
-    <div className="flex flex-wrap gap-1.5 mt-2">
-      {list.map((email, idx) => (
-        <span
-          key={idx}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-200 border border-gray-400 rounded-lg text-xs font-extrabold text-black"
-        >
-          <span>{email}</span>
-          {onChange && (
-            <button
-              type="button"
-              onClick={() => handleRemove(idx)}
-              className="hover:text-red-700 font-bold cursor-pointer"
-              title="Usuń adres e-mail"
-            >
-              ×
-            </button>
-          )}
-        </span>
-      ))}
     </div>
   );
 }

@@ -42,8 +42,8 @@ public class ReportExportService {
     private final TenderDateService dateService;
     private final HttpClient httpClient;
 
-    @Value("${SCRAPER_SERVICE_URL:http://ingestion-worker:8000}")
-    private String scraperServiceUrl;
+    @Value("${app.worker.url:${SCRAPER_SERVICE_URL:http://ingestion-worker:8000}}")
+    private String workerBaseUrl;
 
     public ReportExportService(
             FetchRunRepository fetchRunRepository,
@@ -62,10 +62,6 @@ public class ReportExportService {
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
                 .build();
-    }
-
-    public FetchRun createReportFromObserved(List<Long> tenderIds, List<Long> updateIds, String reportName) {
-        return createReportFromObserved(tenderIds, updateIds, reportName, null);
     }
 
     public FetchRun createReportFromObserved(
@@ -157,8 +153,9 @@ public class ReportExportService {
         List<FetchRun> runs = fetchRunRepository.findAllById(runIds);
         String payloadJson = buildWorkerExcelPayload(runs, null, null, null);
 
+        String baseUrl = workerBaseUrl.replaceAll("/+$", "");
         HttpRequest req = HttpRequest.newBuilder()
-                .uri(URI.create(scraperServiceUrl + "/excel/export"))
+                .uri(URI.create(baseUrl + "/excel/export"))
                 .timeout(Duration.ofSeconds(20))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(payloadJson))
@@ -244,9 +241,6 @@ public class ReportExportService {
             int score = (ut != null && ut.getScore() != null)
                     ? ut.getScore()
                     : (t.getScore() != null ? t.getScore() : 0);
-            String status = (ut != null && ut.getStatus() != null)
-                    ? ut.getStatus().name()
-                    : (t.getStatus() != null ? t.getStatus().name() : "NEW");
             String breakdown = (ut != null && ut.getScoreBreakdown() != null && !ut.getScoreBreakdown().isBlank())
                     ? stripBreakdownPrefix(ut.getScoreBreakdown())
                     : keywordMatchingService.extractScoreBreakdown(t);
@@ -264,7 +258,6 @@ public class ReportExportService {
                     .append("\"title\":\"").append(escapeJson(t.getTitle())).append("\",")
                     .append("\"score\":").append(score).append(",")
                     .append("\"scoreBreakdown\":\"").append(escapeJson(breakdown)).append("\",")
-                    .append("\"status\":\"").append(status).append("\",")
                     .append("\"publicationDate\":\"").append(t.getPublicationDate() != null ? t.getPublicationDate().toString() : "").append("\",")
                     .append("\"runInfo\":\"").append(escapeJson(runLabels.getOrDefault(t.getId(), ""))).append("\",")
                     .append("\"description\":\"").append(escapeJson(desc)).append("\"")
@@ -308,7 +301,6 @@ public class ReportExportService {
                     .append("\"title\":\"").append(escapeJson("[AKTUALIZACJA v" + u.getVersionNumber() + "] " + u.getTitle())).append("\",")
                     .append("\"score\":").append(score).append(",")
                     .append("\"scoreBreakdown\":\"").append(escapeJson(breakdown)).append("\",")
-                    .append("\"status\":\"INTERESTED\",")
                     .append("\"publicationDate\":\"").append(u.getDetectedAt() != null ? u.getDetectedAt().toString() : "").append("\",")
                     .append("\"runInfo\":\"").append(escapeJson(updateRunLabels.getOrDefault(u.getId(), ""))).append("\",")
                     .append("\"description\":\"").append(escapeJson(updDesc.toString().trim())).append("\"")

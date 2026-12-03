@@ -118,7 +118,7 @@ export default function AutomationProfileForm({
             <option value="">Brak SMTP</option>
             {smtpAccounts.map((acc) => (
               <option key={acc.id} value={acc.id}>
-                {acc.name} ({acc.smtpUsername || acc.username})
+                {acc.name} ({acc.smtpUsername})
               </option>
             ))}
           </select>

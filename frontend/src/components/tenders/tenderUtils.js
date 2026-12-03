@@ -117,10 +117,10 @@ export function getShortHoursBadge(deadlineIso, nowMs) {
   };
 }
 
-export function formatDateTimePl(iso) {
-  if (!iso) return '—';
+export function formatDateTimePl(iso, fallback = '—') {
+  if (!iso) return fallback;
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return fallback;
   return d.toLocaleString('pl-PL', {
     day: '2-digit',
     month: '2-digit',

@@ -27,9 +27,6 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog';
 export default function KeywordsView() {
   const { isAdmin, hasAction } = useUserPermissions();
   const canManage = hasAction(RESOURCE_TYPES.KEYWORD, 'manage');
-  const canCreate = canManage;
-  const canEdit = canManage;
-  const canDelete = canManage;
 
   const [categories, setCategories] = useState([]);
   const [grantSummaries, setGrantSummaries] = useState({});
@@ -113,8 +110,6 @@ export default function KeywordsView() {
       await createKeywordCategory({
         name: name.trim(),
         keywords: words,
-        score: 50,
-        isExcluded: false,
         color,
         lightText,
       });
@@ -134,8 +129,6 @@ export default function KeywordsView() {
       await updateKeywordCategory(cat.id, {
         name: cat.name,
         keywords: cat.keywords,
-        score: 50,
-        isExcluded: false,
         color: nextColor,
         lightText: nextLightText,
       });
@@ -202,8 +195,6 @@ export default function KeywordsView() {
       await updateKeywordCategory(cat.id, {
         name: cat.name,
         keywords: serializeKeywordsList(list),
-        score: 50,
-        isExcluded: false,
       });
       setSelectedKeyword(null);
       fetchCategories();
@@ -235,8 +226,6 @@ export default function KeywordsView() {
       await updateKeywordCategory(cat.id, {
         name: cat.name,
         keywords: serializeKeywordsList(updatedList),
-        score: 50,
-        isExcluded: false,
       });
       setOpenBulkMenuCatId(null);
       if (selectedKeyword?.catId === cat.id) setSelectedKeyword(null);
@@ -262,8 +251,6 @@ export default function KeywordsView() {
         await updateKeywordCategory(cat.id, {
           name: cat.name,
           keywords: serializeKeywordsList(nextList),
-          score: 50,
-          isExcluded: false,
         });
         setSelectedKeyword(null);
         fetchCategories();
@@ -284,8 +271,6 @@ export default function KeywordsView() {
       await updateKeywordCategory(cat.id, {
         name: cat.name,
         keywords: serializeKeywordsList([...existing, ...added]),
-        score: 50,
-        isExcluded: false,
       });
       setAddingWordCatId(null);
       setNewWordsText('');
@@ -301,8 +286,6 @@ export default function KeywordsView() {
       await updateKeywordCategory(cat.id, {
         name: editCatName.trim(),
         keywords: cat.keywords,
-        score: 50,
-        isExcluded: false,
       });
       setEditingCatId(null);
       fetchCategories();
@@ -327,14 +310,11 @@ export default function KeywordsView() {
     <div className="space-y-6 text-black">
       {confirmDialog && (
         <ConfirmModal
-          isOpen={true}
           open={true}
           title={confirmDialog.title}
           message={confirmDialog.message}
-          description={confirmDialog.message}
           onConfirm={confirmDialog.onConfirm}
           onCancel={closeConfirm}
-          onClose={closeConfirm}
         />
       )}
 
@@ -366,7 +346,7 @@ export default function KeywordsView() {
         </div>
       </div>
 
-      {canCreate && (
+      {canManage && (
         <KeywordCategoryForm
           name={name}
           onNameChange={setName}
@@ -380,7 +360,7 @@ export default function KeywordsView() {
         />
       )}
 
-      {canEdit && (
+      {canManage && (
         <KeywordConfigPanel
           selectedKeyword={selectedKeyword}
           onWordChange={handleSelectedWordChange}
@@ -429,13 +409,12 @@ export default function KeywordsView() {
               }
             : null
         }
-        onOpenColor={canEdit ? (cat) => setColorModalCategory(cat) : null}
-        onSelectKeyword={canEdit ? handleSelectKeyword : null}
+        onOpenColor={canManage ? (cat) => setColorModalCategory(cat) : null}
+        onSelectKeyword={canManage ? handleSelectKeyword : null}
         onConfirmDeleteCategory={confirmDeleteCategory}
         onToggleSort={toggleSort}
         grantSummaries={grantSummaries}
-        canEdit={canEdit}
-        canDelete={canDelete}
+        canManage={canManage}
       />
     </div>
   );

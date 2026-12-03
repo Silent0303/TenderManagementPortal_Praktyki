@@ -8,5 +8,4 @@ import java.util.List;
 public interface TenderUpdateRepository extends JpaRepository<TenderUpdate, Long> {
     List<TenderUpdate> findByTenderIdOrderByVersionNumberDesc(Long tenderId);
     List<TenderUpdate> findByTenderIdInOrderByVersionNumberDesc(List<Long> tenderIds);
-    List<TenderUpdate> findByTenderIdAndIsReadFalse(Long tenderId);
 }

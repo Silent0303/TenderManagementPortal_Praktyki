@@ -30,7 +30,7 @@ function formatTokensLine(usage) {
   return parts.length > 0 ? parts.join(' | ') : null;
 }
 
-export function buildAnalysisMarkdown(analysis) {
+function buildAnalysisMarkdown(analysis) {
   if (!analysis) return '';
 
   const isAudit = analysis.mode === 'ENDPOINT_AUDIT';

@@ -63,7 +63,7 @@ export function createEmptyRolePermissions() {
   };
 }
 
-export function normalizeResourceType(raw) {
+function normalizeResourceType(raw) {
   const upper = String(raw || '').trim().toUpperCase();
   switch (upper) {
     case 'ENDPOINT':
@@ -138,11 +138,7 @@ export function clearPermissionsStore() {
   notifyRolesUpdated();
 }
 
-export function isCurrentUserAdmin() {
-  return Boolean(permissionsState?.isAdmin);
-}
-
-export function getResourcePermissions(resourceType) {
+function getResourcePermissions(resourceType) {
   const permKey = toPermissionKey(resourceType);
   if (!permKey) {
     return { use: false, view: false, manage: false, allVisible: false };
@@ -176,17 +172,6 @@ export function canViewResourceTab(resourceType) {
   if (permissionsState?.isAdmin) return true;
   const perms = getResourcePermissions(resourceType);
   return Boolean(perms.view || perms.manage);
-}
-
-export function canAccessResource(resourceType, resourceId) {
-  if (resourceId === null || resourceId === undefined) return false;
-  if (!permissionsState) return true;
-  if (permissionsState.isAdmin) return true;
-  const norm = normalizeResourceType(resourceType);
-  if (permissionsState.allVisibleByType?.[norm]) return true;
-  const allowedIds = permissionsState.accessibleResourceIds?.[norm];
-  if (!Array.isArray(allowedIds)) return false;
-  return allowedIds.includes(Number(resourceId));
 }
 
 export function filterAccessibleResources(resourceType, items) {

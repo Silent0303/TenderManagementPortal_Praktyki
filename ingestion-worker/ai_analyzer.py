@@ -50,7 +50,10 @@ def normalize_title_key(title: Optional[str]) -> str:
     return re.sub(r"\s+", " ", title).strip().lower()
 
 
-def compute_endpoint_stats(tenders: List[AiTenderInput]) -> List[AiEndpointStat]:
+def compute_endpoint_stats(
+    tenders: List[AiTenderInput],
+    cleaned_descs: Dict[int, str],
+) -> List[AiEndpointStat]:
     grouped: Dict[str, List[AiTenderInput]] = defaultdict(list)
     for t in tenders:
         src = (t.source or "").strip() or "Nieznane źródło"
@@ -71,7 +74,7 @@ def compute_endpoint_stats(tenders: List[AiTenderInput]) -> List[AiEndpointStat]
                 missing_deadline += 1
             if not (item.organization or "").strip():
                 missing_org += 1
-            cleaned_desc = clean_text(item.description)
+            cleaned_desc = cleaned_descs.get(item.tender_id, "")
             desc_len = len(cleaned_desc)
             total_desc_len += desc_len
             if desc_len < 40:
@@ -119,7 +122,10 @@ def _truncate(text: str, max_len: int) -> str:
     return text[: max(0, max_len - 1)].rstrip() + "…"
 
 
-def build_tenders_context(tenders: List[AiTenderInput]) -> str:
+def build_tenders_context(
+    tenders: List[AiTenderInput],
+    cleaned_descs: Dict[int, str],
+) -> str:
     if not tenders:
         return "[]"
 
@@ -127,7 +133,7 @@ def build_tenders_context(tenders: List[AiTenderInput]) -> str:
     payload_items: List[Dict[str, Any]] = []
 
     for t in tenders:
-        cleaned_desc = clean_text(t.description)
+        cleaned_desc = cleaned_descs.get(t.tender_id, "")
         entry: Dict[str, Any] = {
             "tender_id": t.tender_id,
             "external_id": (t.external_id or "").strip(),
@@ -152,6 +158,8 @@ def build_tenders_context(tenders: List[AiTenderInput]) -> str:
 def build_prompts(
     req: AiAnalyzeRequest,
     endpoint_stats: List[AiEndpointStat],
+    cleaned_descs: Dict[int, str],
+    max_rec: int,
 ) -> Tuple[str, str]:
     mode_instructions = (
         "TRYB: ANALIZA PRZETARGÓW (TENDER_ANALYSIS). Skup się na wartości biznesowej, trafności, "
@@ -163,8 +171,6 @@ def build_prompts(
         "szumie słów kluczowych i konkretnych rekomendacjach poprawy konfiguracji. Wypełnij szczegółowo "
         "`endpoint_findings` oraz opcjonalnie `recommended_to_observe`, jeśli użytkownik o to poprosił."
     )
-
-    max_rec = max(1, min(30, req.max_recommendations or 10))
 
     system_prompt = (
         "Jesteś ekspertem ds. zamówień publicznych i jakości danych w systemie monitorowania przetargów.\n"
@@ -199,7 +205,7 @@ def build_prompts(
         ensure_ascii=False,
         separators=(",", ":"),
     )
-    tenders_json = build_tenders_context(req.tenders)
+    tenders_json = build_tenders_context(req.tenders, cleaned_descs)
 
     user_prompt = (
         f"ZADANIE UŻYTKOWNIKA:\n{req.user_prompt.strip()}\n\n"
@@ -242,6 +248,14 @@ def _extract_provider_error(resp: requests.Response) -> str:
     except Exception:
         pass
     return (resp.text or f"HTTP {resp.status_code}").strip()[:300]
+
+
+def _raise_for_provider_status(resp: requests.Response, provider_label: str) -> None:
+    if resp.status_code < 200 or resp.status_code >= 300:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Błąd API {provider_label} (HTTP {resp.status_code}): {_extract_provider_error(resp)}",
+        )
 
 
 def _to_optional_int(val: Any) -> Optional[int]:
@@ -314,11 +328,7 @@ def _call_gemini(
     if resp.status_code == 400 and "responseMimeType" in (resp.text or ""):
         resp = _do_request(False)
 
-    if resp.status_code < 200 or resp.status_code >= 300:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Błąd API Gemini (HTTP {resp.status_code}): {_extract_provider_error(resp)}",
-        )
+    _raise_for_provider_status(resp, "Gemini")
 
     data = resp.json()
     candidates = data.get("candidates") or []
@@ -329,14 +339,14 @@ def _call_gemini(
             if isinstance(part, dict) and part.get("text"):
                 parts_text.append(str(part["text"]))
 
-    usage_raw = data.get("usageMetadata") or {}
+    usage_raw = data.get("usageMetadata") if isinstance(data.get("usageMetadata"), dict) else {}
     usage = _build_usage_info(
         input_tokens=usage_raw.get("promptTokenCount"),
         output_tokens=usage_raw.get("candidatesTokenCount"),
         thinking_tokens=usage_raw.get("thoughtsTokenCount"),
         cached_tokens=usage_raw.get("cachedContentTokenCount"),
         total_tokens=usage_raw.get("totalTokenCount"),
-    ) if isinstance(usage_raw, dict) and usage_raw else None
+    )
 
     return "\n".join(parts_text).strip(), usage
 
@@ -374,11 +384,7 @@ def _call_openai_like(
         if retry_no_format or retry_no_temp:
             resp = _do_request(not retry_no_format, not retry_no_temp)
 
-    if resp.status_code < 200 or resp.status_code >= 300:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Błąd API {cfg.provider} (HTTP {resp.status_code}): {_extract_provider_error(resp)}",
-        )
+    _raise_for_provider_status(resp, cfg.provider)
 
     data = resp.json()
     choices = data.get("choices") or []
@@ -393,33 +399,30 @@ def _call_openai_like(
                 str(p.get("text", "")) for p in content if isinstance(p, dict) and p.get("text")
             ).strip()
 
-    usage_raw = data.get("usage") or {}
-    if isinstance(usage_raw, dict) and usage_raw:
-        comp_details = usage_raw.get("completion_tokens_details")
-        prompt_details = usage_raw.get("prompt_tokens_details")
-        thinking_val = (
-            comp_details.get("reasoning_tokens")
-            if isinstance(comp_details, dict)
-            else None
-        )
-        if thinking_val is None:
-            thinking_val = usage_raw.get("reasoning_tokens")
-        cached_val = (
-            prompt_details.get("cached_tokens")
-            if isinstance(prompt_details, dict)
-            else None
-        )
-        if cached_val is None:
-            cached_val = usage_raw.get("cached_tokens")
-        usage = _build_usage_info(
-            input_tokens=usage_raw.get("prompt_tokens"),
-            output_tokens=usage_raw.get("completion_tokens"),
-            thinking_tokens=thinking_val,
-            cached_tokens=cached_val,
-            total_tokens=usage_raw.get("total_tokens"),
-        )
-    else:
-        usage = None
+    usage_raw = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+    comp_details = usage_raw.get("completion_tokens_details")
+    prompt_details = usage_raw.get("prompt_tokens_details")
+    thinking_val = (
+        comp_details.get("reasoning_tokens")
+        if isinstance(comp_details, dict)
+        else None
+    )
+    if thinking_val is None:
+        thinking_val = usage_raw.get("reasoning_tokens")
+    cached_val = (
+        prompt_details.get("cached_tokens")
+        if isinstance(prompt_details, dict)
+        else None
+    )
+    if cached_val is None:
+        cached_val = usage_raw.get("cached_tokens")
+    usage = _build_usage_info(
+        input_tokens=usage_raw.get("prompt_tokens"),
+        output_tokens=usage_raw.get("completion_tokens"),
+        thinking_tokens=thinking_val,
+        cached_tokens=cached_val,
+        total_tokens=usage_raw.get("total_tokens"),
+    )
 
     return text, usage
 
@@ -446,11 +449,7 @@ def _call_anthropic(
     }
 
     resp = requests.post(url, headers=headers, json=body, timeout=LLM_HTTP_TIMEOUT_SECONDS)
-    if resp.status_code < 200 or resp.status_code >= 300:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Błąd API Anthropic (HTTP {resp.status_code}): {_extract_provider_error(resp)}",
-        )
+    _raise_for_provider_status(resp, "Anthropic")
 
     data = resp.json()
     parts: List[str] = []
@@ -458,14 +457,14 @@ def _call_anthropic(
         if isinstance(block, dict) and block.get("type") == "text" and block.get("text"):
             parts.append(str(block["text"]))
 
-    usage_raw = data.get("usage") or {}
+    usage_raw = data.get("usage") if isinstance(data.get("usage"), dict) else {}
     usage = _build_usage_info(
         input_tokens=usage_raw.get("input_tokens"),
         output_tokens=usage_raw.get("output_tokens"),
         thinking_tokens=usage_raw.get("thinking_tokens"),
         cached_tokens=usage_raw.get("cache_read_input_tokens"),
         total_tokens=usage_raw.get("total_tokens"),
-    ) if isinstance(usage_raw, dict) and usage_raw else None
+    )
 
     return "\n".join(parts).strip(), usage
 
@@ -476,6 +475,8 @@ def invoke_llm(
     user_prompt: str,
 ) -> Tuple[str, Optional[AiUsageInfo]]:
     provider = (cfg.provider or "").strip().upper()
+    if provider not in ("GEMINI", "OPENAI", "OPENAI_COMPATIBLE", "ANTHROPIC"):
+        raise HTTPException(status_code=400, detail=f"Nieobsługiwany dostawca AI: {provider}")
     base_url = resolve_base_url(cfg)
 
     try:
@@ -483,9 +484,7 @@ def invoke_llm(
             return _call_gemini(cfg, base_url, system_prompt, user_prompt)
         if provider in ("OPENAI", "OPENAI_COMPATIBLE"):
             return _call_openai_like(cfg, base_url, system_prompt, user_prompt)
-        if provider == "ANTHROPIC":
-            return _call_anthropic(cfg, base_url, system_prompt, user_prompt)
-        raise HTTPException(status_code=400, detail=f"Nieobsługiwany dostawca AI: {provider}")
+        return _call_anthropic(cfg, base_url, system_prompt, user_prompt)
     except HTTPException:
         raise
     except requests.Timeout:
@@ -504,16 +503,19 @@ def _extract_json_object(raw_text: str) -> Optional[Dict[str, Any]]:
     if not raw_text:
         return None
     cleaned = raw_text.strip()
+    candidates: List[str] = []
     fence_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, flags=re.DOTALL | re.IGNORECASE)
     if fence_match:
-        cleaned = fence_match.group(1).strip()
+        candidates.append(fence_match.group(1).strip())
+    candidates.append(cleaned)
 
-    try:
-        parsed = json.loads(cleaned)
-        if isinstance(parsed, dict):
-            return parsed
-    except Exception:
-        pass
+    for candidate in candidates:
+        try:
+            parsed = json.loads(candidate)
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            pass
 
     start = cleaned.find("{")
     end = cleaned.rfind("}")
@@ -531,11 +533,11 @@ def parse_llm_response(
     raw_text: str,
     valid_tender_ids: set,
     max_recommendations: int,
-) -> Tuple[str, List[AiRecommendation], List[AiEndpointFinding], bool]:
+) -> Tuple[str, List[AiRecommendation], List[AiEndpointFinding]]:
     parsed = _extract_json_object(raw_text)
     if not parsed:
         fallback_md = raw_text.strip() or "Model nie zwrócił treści analizy."
-        return fallback_md, [], [], True
+        return fallback_md, [], []
 
     summary_md = str(parsed.get("summary_markdown") or "").strip()
     if not summary_md:
@@ -583,7 +585,7 @@ def parse_llm_response(
                 AiEndpointFinding(source=src[:160], severity=sev, finding=finding_text[:600])
             )
 
-    return summary_md, recommendations, findings, False
+    return summary_md, recommendations, findings
 
 
 def run_ai_analysis(req: AiAnalyzeRequest) -> AiAnalyzeResponse:
@@ -594,13 +596,14 @@ def run_ai_analysis(req: AiAnalyzeRequest) -> AiAnalyzeResponse:
     if not req.ai_config.model or not req.ai_config.model.strip():
         raise HTTPException(status_code=400, detail="Wybierz model AI do przeprowadzenia analizy.")
 
-    endpoint_stats = compute_endpoint_stats(req.tenders)
-    system_prompt, user_prompt = build_prompts(req, endpoint_stats)
+    max_rec = max(1, min(30, req.max_recommendations or 10))
+    cleaned_descs = {t.tender_id: clean_text(t.description) for t in req.tenders}
+    endpoint_stats = compute_endpoint_stats(req.tenders, cleaned_descs)
+    system_prompt, user_prompt = build_prompts(req, endpoint_stats, cleaned_descs, max_rec)
     raw_text, usage = invoke_llm(req.ai_config, system_prompt, user_prompt)
 
     valid_ids = {t.tender_id for t in req.tenders}
-    max_rec = max(1, min(30, req.max_recommendations or 10))
-    summary_md, recommendations, findings, raw_fallback = parse_llm_response(
+    summary_md, recommendations, findings = parse_llm_response(
         raw_text, valid_ids, max_rec
     )
 
@@ -610,11 +613,4 @@ def run_ai_analysis(req: AiAnalyzeRequest) -> AiAnalyzeResponse:
         endpoint_findings=findings,
         endpoint_stats=endpoint_stats,
         usage=usage,
-        raw_fallback=raw_fallback,
-        meta={
-            "analyzed_tenders_count": len(req.tenders),
-            "mode": req.mode,
-            "provider": req.ai_config.provider,
-            "model": req.ai_config.model,
-        },
     )

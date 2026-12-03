@@ -43,11 +43,6 @@ public class BackupService {
     }
 
     @Transactional(readOnly = true)
-    public ConfigBackupDto exportConfig() {
-        return exportConfig(null);
-    }
-
-    @Transactional(readOnly = true)
     public ConfigBackupDto exportConfig(String username) {
         Long ownerUserId = currentUserService.resolveUserId(username)
                 .or(() -> currentUserService.findFallbackAdminId())
@@ -112,11 +107,6 @@ public class BackupService {
                 categories,
                 profiles
         );
-    }
-
-    @Transactional
-    public ImportSummaryDto importConfig(ConfigImportRequest request) {
-        return importConfig(request, null);
     }
 
     @Transactional

@@ -31,8 +31,8 @@ public class ReportEmailService {
     private final PermissionService permissionService;
     private final HttpClient httpClient;
 
-    @Value("${SCRAPER_SERVICE_URL:http://ingestion-worker:8000}")
-    private String scraperServiceUrl;
+    @Value("${app.worker.url:${SCRAPER_SERVICE_URL:http://ingestion-worker:8000}}")
+    private String workerBaseUrl;
 
     @Autowired
     public ReportEmailService(
@@ -80,18 +80,29 @@ public class ReportEmailService {
         List<FetchRun> runs = fetchRunRepository.findAllById(runIds);
         String payloadJson = reportExportService.buildWorkerExcelPayload(runs, emails, subject, smtpAccount);
 
+        String baseUrl = workerBaseUrl.replaceAll("/+$", "");
         HttpRequest req = HttpRequest.newBuilder()
-                .uri(URI.create(scraperServiceUrl + "/excel/email"))
+                .uri(URI.create(baseUrl + "/excel/email"))
                 .timeout(Duration.ofSeconds(25))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(payloadJson))
                 .build();
 
         HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-        Map<String, Object> map = JsonParserFactory.getJsonParser().parseMap(resp.body());
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            throw new IllegalArgumentException(map.get("detail") != null ? String.valueOf(map.get("detail")) : resp.body());
+            String errMsg = resp.body();
+            try {
+                Map<String, Object> errMap = JsonParserFactory.getJsonParser().parseMap(resp.body());
+                if (errMap.get("detail") != null) {
+                    errMsg = String.valueOf(errMap.get("detail"));
+                }
+            } catch (Exception ignored) {
+            }
+            throw new IllegalArgumentException(errMsg != null && !errMsg.isBlank()
+                    ? errMsg
+                    : "Błąd wysyłki e-mail (HTTP " + resp.statusCode() + ").");
         }
+        Map<String, Object> map = JsonParserFactory.getJsonParser().parseMap(resp.body());
 
         return new TenderExecutionService.EmailDispatchResult(
                 Boolean.TRUE.equals(map.get("sent")),

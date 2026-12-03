@@ -22,8 +22,12 @@ def fetch_html(url: str, timeout: int = 15) -> str:
     headers = {"User-Agent": DEFAULT_USER_AGENT}
     try:
         resp = requests.get(url, headers=headers, timeout=timeout)
+        if resp.status_code == 429:
+            raise HTTPException(status_code=429, detail=f"Limit zapytań (HTTP 429) dla strony: {url}")
         resp.raise_for_status()
         return resp.text
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Błąd pobierania strony HTML: {str(exc)}")
 
@@ -61,6 +65,27 @@ def extract_element_item(el, base_url: str, min_len: int) -> Optional[Dict[str, 
     }
 
 
+def _collect_items(
+    candidates,
+    url: str,
+    min_len: int,
+    limit: int,
+    items: List[Dict[str, str]],
+    seen_titles: set,
+) -> None:
+    for el in candidates:
+        if len(items) >= limit:
+            break
+        extracted = extract_element_item(el, url, min_len=min_len)
+        if not extracted:
+            continue
+        key = extracted["title"].lower()
+        if key in seen_titles:
+            continue
+        seen_titles.add(key)
+        items.append(extracted)
+
+
 def _scrape_with_custom_selector(soup: BeautifulSoup, url: str, selector: str) -> dict:
     try:
         raw_matches = soup.select(selector)
@@ -82,27 +107,8 @@ def _scrape_with_custom_selector(soup: BeautifulSoup, url: str, selector: str) -
             expanded_candidates.append(el)
 
     items: List[Dict[str, str]] = []
-    seen_titles = set()
-    for el in expanded_candidates:
-        extracted = extract_element_item(el, url, min_len=3)
-        if not extracted:
-            continue
-        key = extracted["title"].lower()
-        if key in seen_titles:
-            continue
-        seen_titles.add(key)
-        items.append(extracted)
-        if len(items) >= 150:
-            break
-
-    return {
-        "success": True,
-        "mode": "CUSTOM_SELECTOR",
-        "selector": selector,
-        "matchedElementsCount": len(raw_matches),
-        "count": len(items),
-        "items": items,
-    }
+    _collect_items(expanded_candidates, url, min_len=3, limit=150, items=items, seen_titles=set())
+    return {"items": items}
 
 
 def _scrape_automatically(soup: BeautifulSoup, html_text: str, url: str) -> dict:
@@ -111,34 +117,39 @@ def _scrape_automatically(soup: BeautifulSoup, html_text: str, url: str) -> dict
 
     try:
         tables = pd.read_html(io.StringIO(html_text))
-        for df in tables:
-            df = df.dropna(how="all").fillna("")
-            if df.empty or len(df.columns) < 2:
+    except ValueError:
+        tables = []
+
+    for df in tables:
+        if len(items) >= 100:
+            break
+        df = df.dropna(how="all").fillna("")
+        if df.empty or len(df.columns) < 2:
+            continue
+        for _, row in df.iterrows():
+            if len(items) >= 100:
+                break
+            vals = [
+                str(v).strip()
+                for v in row.values
+                if str(v).strip() and str(v).strip() != "nan"
+            ]
+            if not vals:
                 continue
-            for _, row in df.iterrows():
-                vals = [
-                    str(v).strip()
-                    for v in row.values
-                    if str(v).strip() and str(v).strip() != "nan"
-                ]
-                if not vals:
-                    continue
-                title = max(vals, key=len)
-                if len(title) < 12 or title.lower() in seen_titles:
-                    continue
-                seen_titles.add(title.lower())
-                desc_parts = [
-                    f"{col}: {str(row[col]).strip()}"
-                    for col in df.columns
-                    if str(row[col]).strip()
-                ]
-                items.append({
-                    "externalId": make_id("TBL", url + title),
-                    "title": title[:280],
-                    "description": f"Link: {url}\n" + "\n".join(desc_parts[:10]),
-                })
-    except Exception:
-        pass
+            title = max(vals, key=len)
+            if len(title) < 12 or title.lower() in seen_titles:
+                continue
+            seen_titles.add(title.lower())
+            desc_parts = [
+                f"{col}: {str(row[col]).strip()}"
+                for col in df.columns
+                if str(row[col]).strip()
+            ]
+            items.append({
+                "externalId": make_id("TBL", url + title),
+                "title": title[:280],
+                "description": f"Link: {url}\n" + "\n".join(desc_parts[:10]),
+            })
 
     for tag in soup(["nav", "footer", "header"]):
         tag.decompose()
@@ -147,26 +158,8 @@ def _scrape_automatically(soup: BeautifulSoup, html_text: str, url: str) -> dict
     if not candidates:
         candidates = soup.find_all(["h2", "h3", "a"])
 
-    for el in candidates:
-        extracted = extract_element_item(el, url, min_len=15)
-        if not extracted:
-            continue
-        key = extracted["title"].lower()
-        if key in seen_titles:
-            continue
-        seen_titles.add(key)
-        items.append(extracted)
-        if len(items) >= 100:
-            break
-
-    return {
-        "success": True,
-        "mode": "AUTO",
-        "selector": "",
-        "matchedElementsCount": len(candidates),
-        "count": len(items),
-        "items": items,
-    }
+    _collect_items(candidates, url, min_len=15, limit=100, items=items, seen_titles=seen_titles)
+    return {"items": items}
 
 
 def scrape_url(url: str, raw_selector: Optional[str] = None) -> dict:

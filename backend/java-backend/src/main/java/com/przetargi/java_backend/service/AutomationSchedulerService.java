@@ -1,9 +1,7 @@
 package com.przetargi.java_backend.service;
 
 import com.przetargi.java_backend.entity.AutomationProfile;
-import com.przetargi.java_backend.entity.CronConfig;
 import com.przetargi.java_backend.repository.AutomationProfileRepository;
-import com.przetargi.java_backend.repository.CronConfigRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,8 +21,8 @@ public class AutomationSchedulerService {
     private static final DateTimeFormatter HM_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
     private final AutomationProfileRepository profileRepository;
-    private final CronConfigRepository cronConfigRepository;
     private final TenderExecutionService executionService;
+    private final ObservedTenderUpdateService observedTenderUpdateService;
     private final TenderDateService dateService;
 
     private final Map<Long, String> lastTriggeredMinuteByProfile = new ConcurrentHashMap<>();
@@ -32,22 +30,14 @@ public class AutomationSchedulerService {
 
     public AutomationSchedulerService(
             AutomationProfileRepository profileRepository,
-            CronConfigRepository cronConfigRepository,
             TenderExecutionService executionService,
+            ObservedTenderUpdateService observedTenderUpdateService,
             TenderDateService dateService
     ) {
         this.profileRepository = profileRepository;
-        this.cronConfigRepository = cronConfigRepository;
         this.executionService = executionService;
+        this.observedTenderUpdateService = observedTenderUpdateService;
         this.dateService = dateService;
-    }
-
-    public CronConfig getOrCreateCronConfig() {
-        return cronConfigRepository.findById(1L).orElseGet(() -> {
-            CronConfig cfg = new CronConfig();
-            cfg.setId(1L);
-            return cronConfigRepository.save(cfg);
-        });
     }
 
     @Scheduled(fixedRate = 20000)
@@ -99,7 +89,7 @@ public class AutomationSchedulerService {
     )
     public void checkObservedTendersScheduled() {
         try {
-            TenderExecutionService.ObservedCheckSummary summary = executionService.checkUpdatesForObservedTenders(false);
+            TenderExecutionService.ObservedCheckSummary summary = observedTenderUpdateService.checkUpdatesForObservedTenders(false);
             if (summary.observedTendersCount() > 0 || summary.skippedExpiredCount() > 0) {
                 log.info("Scheduled observed tenders check finished: checkedEndpoints={}, checkedTenders={}, skippedExpired={}, updatesFound={}",
                         summary.checkedEndpoints(),

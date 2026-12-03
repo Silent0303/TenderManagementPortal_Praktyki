@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
-import pandas as pd
+from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 
 from models import TenderExcelItem
@@ -96,7 +96,11 @@ def format_pub_date(raw: Optional[str]) -> str:
 
 
 def build_excel_bytes(tenders: List[TenderExcelItem]) -> bytes:
-    rows = []
+    wb = Workbook()
+    worksheet = wb.active
+    worksheet.title = "Przetargi"
+    worksheet.append(EXCEL_COLUMNS)
+
     for t in tenders:
         score_display = (
             t.scoreBreakdown
@@ -106,64 +110,59 @@ def build_excel_bytes(tenders: List[TenderExcelItem]) -> bytes:
         source_name, link_url, clean_details = parse_tender_description(
             t.description, t.title, t.externalId
         )
-        rows.append({
-            "ID Zewnętrzne": t.externalId,
-            "Tytuł przetargu": t.title,
-            "Źródło (Endpoint)": source_name,
-            "Link do przetargu": link_url,
-            "Punkty (Score)": score_display,
-            "Suma punktów": t.score,
-            "Data publikacji": format_pub_date(t.publicationDate),
-            "Pobranie": t.runInfo or "",
-            "Szczegóły": clean_details,
-        })
+        worksheet.append([
+            t.externalId,
+            t.title,
+            source_name,
+            link_url,
+            score_display,
+            t.score,
+            format_pub_date(t.publicationDate),
+            t.runInfo or "",
+            clean_details,
+        ])
 
-    df = pd.DataFrame(rows, columns=EXCEL_COLUMNS) if rows else pd.DataFrame(columns=EXCEL_COLUMNS)
+    worksheet.freeze_panes = "A2"
+    worksheet.auto_filter.ref = worksheet.dimensions
+
+    header_fill = PatternFill(start_color="2563EB", end_color="2563EB", fill_type="solid")
+    header_font = Font(bold=True, color="FFFFFF")
+    link_font = Font(color="0563C1", underline="single")
+    top_align = Alignment(vertical="top", horizontal="left")
+    wrap_align = Alignment(vertical="top", horizontal="left", wrap_text=True)
+
+    for cell in worksheet[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(vertical="center", horizontal="left")
+
+    title_col_idx = EXCEL_COLUMNS.index("Tytuł przetargu") + 1
+    link_col_idx = EXCEL_COLUMNS.index("Link do przetargu") + 1
+    details_col_idx = EXCEL_COLUMNS.index("Szczegóły") + 1
+
+    for row_idx in range(2, worksheet.max_row + 1):
+        for col_idx in range(1, len(EXCEL_COLUMNS) + 1):
+            cell = worksheet.cell(row=row_idx, column=col_idx)
+            cell.alignment = wrap_align if col_idx in (title_col_idx, details_col_idx) else top_align
+
+        link_cell = worksheet.cell(row=row_idx, column=link_col_idx)
+        val = str(link_cell.value or "").strip()
+        if val.startswith("http://") or val.startswith("https://"):
+            link_cell.hyperlink = val
+            link_cell.font = link_font
+
+    for col_cells in worksheet.columns:
+        col_letter = col_cells[0].column_letter
+        max_line_len = 0
+        for cell in col_cells:
+            val_str = str(cell.value or "")
+            for line in val_str.splitlines() or [""]:
+                if len(line) > max_line_len:
+                    max_line_len = len(line)
+        worksheet.column_dimensions[col_letter].width = min(max(max_line_len + 3, 14), 55)
 
     output = io.BytesIO()
-    with pd.ExcelWriter(output, engine="openpyxl") as writer:
-        df.to_excel(writer, index=False, sheet_name="Przetargi")
-        worksheet = writer.sheets["Przetargi"]
-
-        worksheet.freeze_panes = "A2"
-        worksheet.auto_filter.ref = worksheet.dimensions
-
-        header_fill = PatternFill(start_color="2563EB", end_color="2563EB", fill_type="solid")
-        header_font = Font(bold=True, color="FFFFFF")
-        link_font = Font(color="0563C1", underline="single")
-        top_align = Alignment(vertical="top", horizontal="left")
-        wrap_align = Alignment(vertical="top", horizontal="left", wrap_text=True)
-
-        for cell in worksheet[1]:
-            cell.fill = header_fill
-            cell.font = header_font
-            cell.alignment = Alignment(vertical="center", horizontal="left")
-
-        title_col_idx = EXCEL_COLUMNS.index("Tytuł przetargu") + 1
-        link_col_idx = EXCEL_COLUMNS.index("Link do przetargu") + 1
-        details_col_idx = EXCEL_COLUMNS.index("Szczegóły") + 1
-
-        for row_idx in range(2, worksheet.max_row + 1):
-            for col_idx in range(1, len(EXCEL_COLUMNS) + 1):
-                cell = worksheet.cell(row=row_idx, column=col_idx)
-                cell.alignment = wrap_align if col_idx in (title_col_idx, details_col_idx) else top_align
-
-            link_cell = worksheet.cell(row=row_idx, column=link_col_idx)
-            val = str(link_cell.value or "").strip()
-            if val.startswith("http://") or val.startswith("https://"):
-                link_cell.hyperlink = val
-                link_cell.font = link_font
-
-        for col_cells in worksheet.columns:
-            col_letter = col_cells[0].column_letter
-            max_line_len = 0
-            for cell in col_cells:
-                val_str = str(cell.value or "")
-                for line in val_str.splitlines() or [""]:
-                    if len(line) > max_line_len:
-                        max_line_len = len(line)
-            worksheet.column_dimensions[col_letter].width = min(max(max_line_len + 3, 14), 55)
-
+    wb.save(output)
     return output.getvalue()
 
 

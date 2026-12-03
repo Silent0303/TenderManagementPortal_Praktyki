@@ -30,10 +30,6 @@ public interface UserTenderRepository extends JpaRepository<UserTender, Long>, J
 
     long countByUserIdAndScoreGreaterThanEqual(Long userId, int score);
 
-    long countByTenderId(Long tenderId);
-
-    void deleteByUserIdAndTenderId(Long userId, Long tenderId);
-
     @Query("SELECT COALESCE(AVG(ut.score), 0.0) FROM UserTender ut WHERE ut.userId = :userId")
     Double calculateAverageScoreByUserId(@Param("userId") Long userId);
 

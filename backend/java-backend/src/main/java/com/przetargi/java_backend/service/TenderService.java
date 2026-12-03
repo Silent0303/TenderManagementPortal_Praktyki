@@ -171,10 +171,6 @@ public class TenderService {
         return new ObservedBadgeDto(observedCount, unreadTendersCount);
     }
 
-    public TenderExecutionService.ObservedCheckSummary checkObservedUpdates() {
-        return checkObservedUpdates(false);
-    }
-
     public TenderExecutionService.ObservedCheckSummary checkObservedUpdates(boolean includeExpired) {
         Long userId = currentUserService.requireCurrentUser().getId();
         return observedUpdateService.checkUpdatesForUser(userId, includeExpired);
