@@ -113,6 +113,39 @@ class KeywordMatchingServiceTest {
     }
 
     @Test
+    void matchesKeywordSupportsMidPhraseAndMultiWordWildcards() {
+        KeywordMatchingService.ParsedKeyword midPhrase = new KeywordMatchingService.ParsedKeyword("baz* danych", 50, false, true);
+        assertTrue(service.matchesKeyword("administracja bazą danych w urzędzie", midPhrase));
+        assertTrue(service.matchesKeyword("migracja bazy danych do chmury", midPhrase));
+        assertTrue(service.matchesKeyword("utrzymanie baz danych", midPhrase));
+        assertFalse(service.matchesKeyword("baza nowych danych", midPhrase));
+        assertFalse(service.matchesKeyword("baza danychtest", midPhrase));
+        assertFalse(service.matchesKeyword("zabaza danych", midPhrase));
+
+        KeywordMatchingService.ParsedKeyword multiStar = new KeywordMatchingService.ParsedKeyword("baz* dan*", 50, false, true);
+        assertTrue(service.matchesKeyword("zarządzanie bazami danymi", multiStar));
+        assertFalse(service.matchesKeyword("baza innych danych", multiStar));
+
+        KeywordMatchingService.ParsedKeyword leadingStar = new KeywordMatchingService.ParsedKeyword("*serwer", 50, false, true);
+        assertTrue(service.matchesKeyword("wdrożenie mikroserwer w sieci", leadingStar));
+        assertFalse(service.matchesKeyword("serwerownia", leadingStar));
+
+        KeywordCategory cat = category(2L, "DB", "baz* danych:50:WILDCARD, *:50:WILDCARD", 50, false);
+        KeywordMatchingService.ScoreEvaluation eval = service.evaluate(
+                "Rozbudowa bazy danych",
+                "System raportowy",
+                List.of(cat),
+                Map.of(),
+                "OR"
+        );
+        assertFalse(eval.excluded());
+        assertEquals(50, eval.totalScore());
+        assertFalse(KeywordMatchingService.hasWildcardPattern("*"));
+        assertFalse(KeywordMatchingService.hasWildcardPattern("* *"));
+        assertTrue(KeywordMatchingService.hasWildcardPattern("baz* danych"));
+    }
+
+    @Test
     void extractScoreBreakdownReadsLineOrFallsBackToScore() {
         Tender withBreakdown = Tender.builder()
                 .score(90)

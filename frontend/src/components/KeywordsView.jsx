@@ -8,7 +8,7 @@ import KeywordCategoriesTable from './keywords/KeywordCategoriesTable';
 import KeywordColorModal from './keywords/KeywordColorModal';
 import { DEFAULT_CATEGORY_COLOR } from './keywords/categoryColorPresets';
 import {
-  hasWildcardSuffix,
+  hasWildcardPattern,
   parseKeywordsString,
   serializeKeywordsList,
 } from './keywords/keywordUtils';
@@ -151,14 +151,14 @@ export default function KeywordsView() {
       word: kwObj.word,
       score: kwObj.score,
       isExcluded: kwObj.isExcluded,
-      isWildcard: Boolean(kwObj.isWildcard && hasWildcardSuffix(kwObj.word)),
+      isWildcard: Boolean(kwObj.isWildcard && hasWildcardPattern(kwObj.word)),
     });
   };
 
   const handleSelectedWordChange = (nextWord) => {
     setSelectedKeyword((prev) => {
       if (!prev) return prev;
-      const canBeWildcard = hasWildcardSuffix(nextWord);
+      const canBeWildcard = hasWildcardPattern(nextWord);
       return {
         ...prev,
         word: nextWord,
@@ -170,7 +170,7 @@ export default function KeywordsView() {
   const handleToggleWildcard = (checked) => {
     setSelectedKeyword((prev) => {
       if (!prev) return prev;
-      if (checked && !hasWildcardSuffix(prev.word)) return prev;
+      if (checked && !hasWildcardPattern(prev.word)) return prev;
       return { ...prev, isWildcard: checked };
     });
   };
@@ -184,7 +184,7 @@ export default function KeywordsView() {
     if (!list[selectedKeyword.wordIndex]) return;
 
     const cleanWord = selectedKeyword.word.trim();
-    const validWildcard = Boolean(selectedKeyword.isWildcard && hasWildcardSuffix(cleanWord));
+    const validWildcard = Boolean(selectedKeyword.isWildcard && hasWildcardPattern(cleanWord));
 
     list[selectedKeyword.wordIndex] = {
       word: cleanWord,
@@ -213,7 +213,7 @@ export default function KeywordsView() {
     }
 
     const updatedList = list.map((kw) => {
-      const canBeWildcard = hasWildcardSuffix(kw.word);
+      const canBeWildcard = hasWildcardPattern(kw.word);
       if (mode === 'NEUTRAL') return { ...kw, isExcluded: false, isWildcard: false };
       if (mode === 'EXCLUDED') return { ...kw, isExcluded: true, isWildcard: false };
       if (mode === 'WILDCARD') {
@@ -343,7 +343,7 @@ export default function KeywordsView() {
         <div>
           <h2 className="text-2xl font-bold text-black">Kategorie i Wagi Słów Kluczowych</h2>
           <p className="text-xs font-semibold text-black">
-            Wildcard (*) można włączyć wyłącznie dla słów zakończonych gwiazdką (np. dostaw*). Kolor kategorii jest używany w podświetlaniu słów kluczowych w szczegółach przetargu.
+            Wildcard (*) można włączyć dla dowolnego słowa lub frazy zawierającej gwiazdkę (np. dostaw*, baz* danych). Kolor kategorii jest używany w podświetlaniu słów kluczowych w szczegółach przetargu.
           </p>
         </div>
       </div>

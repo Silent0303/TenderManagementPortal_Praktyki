@@ -4,11 +4,7 @@ import {
   DEFAULT_CATEGORY_COLOR,
   getCategoryHighlightStyle,
 } from './keywords/categoryColorPresets';
-import { parseKeywordsString } from './keywords/keywordUtils';
-
-function escapeRegex(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+import { buildKeywordRegex, parseKeywordsString } from './keywords/keywordUtils';
 
 function extractMatchedCategoryNames(description) {
   if (!description) return [];
@@ -49,26 +45,16 @@ function buildHighlightRules(categories = [], allowedCategoryNames = []) {
     parseKeywordsString(cat.keywords).forEach(({ word, score: weight, isExcluded, isWildcard }) => {
       if (isExcluded || !word) return;
 
-      let patternStr;
-      if (isWildcard && word.endsWith('*')) {
-        const stem = word.slice(0, -1).trim();
-        if (!stem) return;
-        patternStr = `(?<![\\p{L}\\p{N}_])${escapeRegex(stem)}[\\p{L}\\p{N}]*`;
-      } else {
-        patternStr = `(?<![\\p{L}\\p{N}_])${escapeRegex(word)}(?![\\p{L}\\p{N}_])`;
-      }
+      const regex = buildKeywordRegex(word, isWildcard, 'giu');
+      if (!regex) return;
 
-      try {
-        rules.push({
-          word,
-          weight,
-          categoryName: cat.name,
-          highlightStyle,
-          regex: new RegExp(patternStr, 'giu'),
-        });
-      } catch {
-        // Pominięcie ewentualnego błędnego wyrażenia
-      }
+      rules.push({
+        word,
+        weight,
+        categoryName: cat.name,
+        highlightStyle,
+        regex,
+      });
     });
   });
 

@@ -1,5 +1,5 @@
 import { Check, Trash2, X } from 'lucide-react';
-import { hasWildcardSuffix } from './keywordUtils';
+import { hasWildcardPattern } from './keywordUtils';
 
 export default function KeywordConfigPanel({
   selectedKeyword,
@@ -13,7 +13,7 @@ export default function KeywordConfigPanel({
 }) {
   if (!selectedKeyword) return null;
 
-  const selectedCanBeWildcard = hasWildcardSuffix(selectedKeyword.word);
+  const selectedCanBeWildcard = hasWildcardPattern(selectedKeyword.word);
   const selectedIsExcludedWildcard = Boolean(
     selectedKeyword.isExcluded && selectedKeyword.isWildcard && selectedCanBeWildcard
   );
@@ -70,11 +70,11 @@ export default function KeywordConfigPanel({
               type="text"
               value={selectedKeyword.word}
               onChange={(e) => onWordChange(e.target.value)}
-              placeholder="np. dostaw*"
+              placeholder="np. dostaw*, baz* danych"
               className="w-full px-3 py-2 border border-blue-300 rounded-lg bg-white text-black font-mono text-sm font-bold"
             />
             <p className="text-[11px] font-semibold text-slate-600 mt-1">
-              Usunięcie gwiazdki <span className="font-mono font-bold">*</span> z końca automatycznie wyłącza tryb Wildcard.
+              Usunięcie wszystkich gwiazdek <span className="font-mono font-bold">*</span> automatycznie wyłącza tryb Wildcard.
             </p>
           </div>
 
@@ -157,17 +157,20 @@ export default function KeywordConfigPanel({
               <div className="text-xs font-medium text-black/80 mt-0.5">
                 {selectedCanBeWildcard ? (
                   <>
-                    Dopasowuje dowolne końcówki rdzenia{' '}
-                    <span className="font-mono font-bold">{selectedKeyword.word.trim()}</span>.
-                    W połączeniu z wykluczeniem odrzuca wszystkie odmiany (kolor bordowy,{' '}
+                    Każda gwiazdka <span className="font-mono font-bold">*</span> w{' '}
+                    <span className="font-mono font-bold">{selectedKeyword.word.trim()}</span>{' '}
+                    dopasowuje dowolne litery/cyfry w obrębie słowa (np.{' '}
+                    <span className="font-mono">baz* danych</span> →{' '}
+                    <span className="font-mono">bazy danych</span>). W połączeniu z wykluczeniem
+                    odrzuca wszystkie odmiany (kolor bordowy,{' '}
                     <span className="font-bold">WYKLUCZ*</span>).
                   </>
                 ) : (
                   <>
-                    Dostępne tylko dla słów kończących się na{' '}
-                    <span className="font-mono font-bold">*</span> (dopisz{' '}
-                    <span className="font-mono font-bold">*</span> na końcu treści słowa, np.{' '}
-                    <span className="font-mono font-bold">dostaw*</span>).
+                    Dostępne dla słów i fraz zawierających{' '}
+                    <span className="font-mono font-bold">*</span> (np.{' '}
+                    <span className="font-mono font-bold">dostaw*</span> lub{' '}
+                    <span className="font-mono font-bold">baz* danych</span>).
                   </>
                 )}
               </div>

@@ -127,7 +127,7 @@ public class KeywordCategoryService {
                 base = word + ":50";
             }
 
-            boolean allowWildcard = isWildcard && word.length() > 1 && word.endsWith("*");
+            boolean allowWildcard = isWildcard && KeywordMatchingService.hasWildcardPattern(word);
             formatted.add(allowWildcard ? base + ":WILDCARD" : base);
         }
 

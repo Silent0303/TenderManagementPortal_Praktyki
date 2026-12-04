@@ -1,3 +1,5 @@
+import { buildKeywordRegex, parseKeywordsString } from '../keywords/keywordUtils';
+
 export function computeDateRangeForPreset(preset) {
   if (preset === 'ALL') {
     return { dateFrom: '', dateTo: '' };
@@ -62,21 +64,22 @@ export function computeBindingsData(filteredTenders, categories, endpoints, bind
       catMap.set(c.name, { name: c.name, count: 0, totalScore: 0 });
     });
 
+    const categoryMatchers = categories.map((cat) => ({
+      name: cat.name,
+      nameLower: cat.name.toLowerCase(),
+      regexes: parseKeywordsString(cat.keywords)
+        .filter((kw) => !kw.isExcluded && kw.word)
+        .map((kw) => buildKeywordRegex(kw.word, kw.isWildcard, 'iu'))
+        .filter(Boolean),
+    }));
+
     filteredTenders.forEach((t) => {
-      const text = `${t.title || ''} ${t.description || ''}`.toLowerCase();
+      const text = `${t.title || ''} ${t.description || ''}`;
       const desc = (t.description || '').toLowerCase();
 
-      categories.forEach((cat) => {
-        const positiveWords = (cat.keywords || '')
-          .split(',')
-          .map((part) => part.trim())
-          .filter(Boolean)
-          .filter((part) => !part.toUpperCase().endsWith(':EXCLUDED'))
-          .map((part) => part.split(':')[0].trim().toLowerCase())
-          .filter(Boolean);
-
-        const explicitlyLogged = desc.includes(`${cat.name.toLowerCase()}:`);
-        const wordMatched = positiveWords.some((w) => text.includes(w));
+      categoryMatchers.forEach((cat) => {
+        const explicitlyLogged = desc.includes(`${cat.nameLower}:`);
+        const wordMatched = cat.regexes.some((rx) => rx.test(text));
 
         if (explicitlyLogged || wordMatched) {
           const entry = catMap.get(cat.name);
@@ -97,21 +100,17 @@ export function computeBindingsData(filteredTenders, categories, endpoints, bind
     const kwMap = new Map();
 
     categories.forEach((cat) => {
-      const parts = (cat.keywords || '')
-        .split(',')
-        .map((w) => w.trim())
-        .filter(Boolean);
+      parseKeywordsString(cat.keywords).forEach(({ word, isExcluded, isWildcard }) => {
+        if (isExcluded || !word) return;
 
-      parts.forEach((rawPart) => {
-        if (rawPart.toUpperCase().includes(':EXCLUDED')) return;
-        const cleanWord = rawPart.split(':')[0].trim();
-        if (!cleanWord) return;
-
-        const key = cleanWord.toLowerCase();
+        const key = `${word.toLowerCase()}::${isWildcard ? 'W' : 'E'}`;
         if (!kwMap.has(key)) {
+          const regex = buildKeywordRegex(word, isWildcard, 'iu');
+          if (!regex) return;
           kwMap.set(key, {
-            name: cleanWord,
+            name: word,
             badge: cat.name,
+            regex,
             count: 0,
             totalScore: 0,
           });
@@ -120,9 +119,9 @@ export function computeBindingsData(filteredTenders, categories, endpoints, bind
     });
 
     filteredTenders.forEach((t) => {
-      const text = `${t.title || ''} ${t.description || ''}`.toLowerCase();
-      kwMap.forEach((entry, key) => {
-        if (text.includes(key.endsWith('*') ? key.slice(0, -1) : key)) {
+      const text = `${t.title || ''} ${t.description || ''}`;
+      kwMap.forEach((entry) => {
+        if (entry.regex.test(text)) {
           entry.count += 1;
           entry.totalScore += Number(t.score) || 0;
         }
@@ -131,7 +130,8 @@ export function computeBindingsData(filteredTenders, categories, endpoints, bind
 
     return Array.from(kwMap.values())
       .sort((a, b) => b.count - a.count)
-      .slice(0, 10);
+      .slice(0, 10)
+      .map(({ name, badge, count, totalScore }) => ({ name, badge, count, totalScore }));
   }
 
   const epMap = new Map();

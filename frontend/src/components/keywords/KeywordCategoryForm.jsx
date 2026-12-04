@@ -50,7 +50,7 @@ export default function KeywordCategoryForm({
             required
             value={keywordsInput}
             onChange={(e) => onKeywordsInputChange(e.target.value)}
-            placeholder="np. oprogramowanie, dostaw*, python"
+            placeholder="np. oprogramowanie, dostaw*, baz* danych"
             className="w-full px-3.5 py-2.5 border border-blue-300 rounded-lg text-black font-mono text-sm focus:outline-none focus:border-blue-600"
           />
           {previewWords.length > 0 && (

@@ -181,7 +181,7 @@ export default function KeywordCategoriesTable({
                           type="text"
                           value={newWordsText}
                           onChange={(e) => onNewWordsTextChange(e.target.value)}
-                          placeholder="np. docker, dostaw*"
+                          placeholder="np. docker, dostaw*, baz* danych"
                           className="flex-1 px-2.5 py-1 border border-blue-400 rounded bg-white text-black text-xs font-mono"
                         />
                         <button

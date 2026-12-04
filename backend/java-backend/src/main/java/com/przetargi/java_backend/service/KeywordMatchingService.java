@@ -77,15 +77,65 @@ public class KeywordMatchingService {
         return list;
     }
 
+    public static boolean hasWildcardPattern(String word) {
+        if (word == null) return false;
+        String trimmed = word.trim();
+        if (!trimmed.contains("*")) return false;
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c != '*' && !Character.isWhitespace(c)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String quoteWithFlexibleSpaces(String segment) {
+        if (segment == null || segment.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        int i = 0;
+        int len = segment.length();
+        while (i < len) {
+            if (Character.isWhitespace(segment.charAt(i))) {
+                while (i < len && Character.isWhitespace(segment.charAt(i))) {
+                    i++;
+                }
+                sb.append("\\s+");
+            } else {
+                int start = i;
+                while (i < len && !Character.isWhitespace(segment.charAt(i))) {
+                    i++;
+                }
+                sb.append(Pattern.quote(segment.substring(start, i)));
+            }
+        }
+        return sb.toString();
+    }
+
     public boolean matchesKeyword(String text, ParsedKeyword pk) {
         if (text == null || text.isEmpty() || pk == null || pk.word() == null || pk.word().isEmpty()) return false;
-        if (pk.wildcard() && pk.word().endsWith("*")) {
-            String stem = pk.word().substring(0, pk.word().length() - 1).trim();
-            if (stem.isEmpty()) return false;
-            String regex = "(?<![\\p{L}\\p{N}_])" + Pattern.quote(stem) + "[\\p{L}\\p{N}]*";
-            return Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(text).find();
+        String word = pk.word().trim();
+        if (word.isEmpty()) return false;
+
+        String regex;
+        if (pk.wildcard() && hasWildcardPattern(word)) {
+            String normalized = word.replaceAll("\\*+", "*");
+            boolean startsWithStar = normalized.startsWith("*");
+            boolean endsWithStar = normalized.endsWith("*");
+            String[] parts = normalized.split("\\*", -1);
+            StringBuilder body = new StringBuilder();
+            for (int i = 0; i < parts.length; i++) {
+                if (i > 0) {
+                    body.append("[\\p{L}\\p{N}]*");
+                }
+                body.append(quoteWithFlexibleSpaces(parts[i]));
+            }
+            String prefix = startsWithStar ? "(?<![\\p{L}\\p{N}])" : "(?<![\\p{L}\\p{N}_])";
+            String suffix = endsWithStar ? "" : "(?![\\p{L}\\p{N}_])";
+            regex = prefix + body + suffix;
+        } else {
+            regex = "(?<![\\p{L}\\p{N}_])" + quoteWithFlexibleSpaces(word) + "(?![\\p{L}\\p{N}_])";
         }
-        String regex = "(?<![\\p{L}\\p{N}_])" + Pattern.quote(pk.word()) + "(?![\\p{L}\\p{N}_])";
         return Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(text).find();
     }
 
